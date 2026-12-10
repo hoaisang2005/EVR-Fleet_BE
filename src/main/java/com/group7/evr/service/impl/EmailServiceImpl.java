@@ -1,7 +1,7 @@
 package com.group7.evr.service.impl;
+import com.group7.evr.entity.*;
 
 import com.group7.evr.entity.Booking;
-import com.group7.evr.entity.Contract;
 import com.group7.evr.entity.Feedback;
 import com.group7.evr.entity.IssueReport;
 import com.group7.evr.entity.Station;

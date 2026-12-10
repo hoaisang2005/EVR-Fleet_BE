@@ -7,29 +7,28 @@ http://localhost:8080/api
 
 ---
 
-## 1. USER & AUTH APIs
+## 1. USER APIs
 
 ### 1.1 Register User
 **POST** `/users/register`
-- **Body**: `multipart/form-data`
-  - `name`, `email`, `phone`, `password`, `address`, `dateOfBirth` (`YYYY-MM-DD`)
-  - `personalIdImage` (file JPG/PNG/WEBP, <= 5MB), `licenseImage` (file JPG/PNG/WEBP, <= 5MB)
-
-### 1.2 Resend Email Verification
-**POST** `/users/resend-verification`
-- **Body**: `raw JSON`
+- **Body**: `form-data` or `raw JSON`
 ```json
 {
-  "email": "nguyenthuy@email.com"
+  "name": "John Doe",
+  "email": "john@example.com",
+  "phone": "0900000004",
+  "passwordHash": "password123",
+  "address": "District 7",
+  "dateOfBirth": "1995-01-01"
 }
 ```
 
-### 1.3 Login
+### 1.2 Login
 **POST** `/users/login`
 - **Body**: `raw JSON`
 ```json
 {
-  "email": "nguyenthuy@email.com",
+  "email": "alice@example.com",
   "password": "password123"
 }
 ```
@@ -37,51 +36,34 @@ http://localhost:8080/api
 **Sample Response:**
 ```json
 {
-  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-  "user": { "userId": 4, "name": "Nguyễn Thị Thùy", "role": "CUSTOMER", "emailVerified": true },
+  "token": "jwt_token_1_...",
+  "user": { ... },
   "message": "Login successful"
 }
 ```
-> Các API bên dưới yêu cầu header `Authorization: Bearer <token>`.
 
-### 1.4 Get Current User Profile
-**GET** `/users/me`
-
-### 1.5 Get User by ID (Self, Staff hoặc Admin)
+### 1.3 Get User by ID
 **GET** `/users/{id}`
 - Example: `/users/1`
 
-### 1.6 Update User Profile (Self hoặc Admin)
+### 1.4 Update User
 **PUT** `/users/{id}`
 - **Body**: `raw JSON`
 ```json
 {
-  "name": "Nguyễn Thị Thùy",
-  "phone": "0978901234",
-  "address": "Đà Nẵng"
+  "name": "Alice Updated",
+  "phone": "0999999999"
 }
 ```
 
-### 1.7 Change Password (Self hoặc Admin)
-**PUT** `/users/{id}/password`
-```json
-{
-  "currentPassword": "password123",
-  "newPassword": "newpassword123"
-}
-```
-
-### 1.8 Users List (Admin Only — Pagination)
+### 1. be Users List (Pagination)
 **GET** `/users?page=0&size=10&role=Customer&status=Active`
 
-### 1.9 Get Risk Users (Admin Only)
+### 1.6 Get Risk Users
 **GET** `/users/risk`
 
-### 1.10 Update User Status (Admin Only)
+### 1.7 Update User Status
 **PUT** `/users/{id}/status?status=Active&reason=Verified`
-
-### 1.11 Verify User Manually (Staff hoặc Admin)
-**PUT** `/users/{id}/verify`
 
 ---
 
