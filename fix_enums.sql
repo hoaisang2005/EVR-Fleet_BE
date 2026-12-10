@@ -7,11 +7,9 @@ UPDATE Users SET Role = 'STAFF' WHERE Role = 'Staff';
 UPDATE Users SET Role = 'ADMIN' WHERE Role = 'Admin';
 
 -- Fix UserStatus values
-UPDATE Users SET Status = 'PENDING_VERIFICATION' WHERE Status = 'Pending Verification';
 UPDATE Users SET Status = 'ACTIVE' WHERE Status = 'Active';
 UPDATE Users SET Status = 'SUSPENDED' WHERE Status = 'Suspended';
 UPDATE Users SET Status = 'DELETED' WHERE Status = 'Deleted';
-UPDATE Users SET EmailVerified = 1 WHERE Status = 'ACTIVE' AND (EmailVerified IS NULL OR EmailVerified = 0);
 
 -- Fix Contract Status values (Direct Vehicle Rental Contracts)
 UPDATE Contract SET Status = 'PENDING' WHERE Status = 'Pending';

@@ -1,11 +1,6 @@
 package com.group7.evr.service;
 
-import com.group7.evr.entity.Booking;
-import com.group7.evr.entity.Contract;
-import com.group7.evr.entity.Feedback;
-import com.group7.evr.entity.IssueReport;
-import com.group7.evr.entity.Station;
-import com.group7.evr.entity.User;
+import com.group7.evr.entity.*;
 
 public interface EmailService {
     void sendRegistrationConfirmation(User user, String verificationLink);
