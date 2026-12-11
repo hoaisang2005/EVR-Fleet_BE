@@ -1,7 +1,7 @@
 package com.group7.evr.service.impl;
-import com.group7.evr.entity.*;
 
 import com.group7.evr.entity.Booking;
+import com.group7.evr.entity.Contract;
 import com.group7.evr.entity.Feedback;
 import com.group7.evr.entity.User;
 import org.springframework.stereotype.Component;
@@ -10,20 +10,32 @@ import org.springframework.util.StringUtils;
 @Component
 public class EmailTemplateProvider {
 
-    public String buildRegistrationContent(User user, String verificationLink) {
-        String name = StringUtils.hasText(user.getName()) ? user.getName() : "bạn";
+    public String buildRegistrationContent(User user, String otpCode) {
+        String name = StringUtils.hasText(user.getName()) ? escapeHtml(user.getName()) : "bạn";
+        String safeCode = StringUtils.hasText(otpCode) ? escapeHtml(otpCode) : "";
         return """
-                Chào %s,
+                <div style="font-family: 'Segoe UI', Arial, sans-serif; max-width: 520px; margin: 0 auto; padding: 24px; background: #f8fafc; border-radius: 12px; color: #0f172a;">
+                  <div style="background: #ffffff; padding: 28px; border-radius: 10px; border: 1px solid #e2e8f0;">
+                    <h2 style="margin: 0 0 12px; color: #0f766e;">EVR Fleet — Xác thực tài khoản</h2>
+                    <p style="margin: 0 0 16px; line-height: 1.6;">Xin chào <strong>%s</strong>,</p>
+                    <p style="margin: 0 0 18px; line-height: 1.6;">Cảm ơn bạn đã đăng ký tài khoản tại <strong>EVR Fleet</strong>. Vui lòng nhập mã OTP 6 chữ số bên dưới vào trang xác thực để kích hoạt tài khoản:</p>
+                    <div style="text-align: center; margin: 24px 0;">
+                      <span style="display: inline-block; font-size: 32px; font-weight: 700; letter-spacing: 8px; padding: 14px 28px; background: #f0fdfa; color: #0f766e; border: 2px dashed #14b8a6; border-radius: 10px;">%s</span>
+                    </div>
+                    <p style="margin: 0 0 10px; font-size: 13px; color: #475569;">Mã OTP có hiệu lực trong <strong>10 phút</strong>. Tuyệt đối không chia sẻ mã này cho người khác.</p>
+                    <p style="margin: 0; font-size: 13px; color: #64748b;">Nếu bạn không thực hiện đăng ký, vui lòng bỏ qua email này.</p>
+                    <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 20px 0;" />
+                    <p style="margin: 0; font-size: 12px; color: #94a3b8;">Trân trọng,<br/>Đội ngũ EVR Fleet</p>
+                  </div>
+                </div>
+                """.formatted(name, safeCode);
+    }
 
-                Cảm ơn bạn đã đăng ký tài khoản EVR. Để kích hoạt tài khoản, vui lòng xác nhận email của bạn bằng cách nhấp vào liên kết bên dưới:
-
-                %s
-
-                Liên kết sẽ hết hạn sau 24 giờ. Nếu bạn không thực hiện đăng ký, vui lòng bỏ qua email này.
-
-                Trân trọng,
-                Đội ngũ EVR
-                """.formatted(name, verificationLink);
+    private String escapeHtml(String input) {
+        return input.replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("\"", "&quot;");
     }
 
     public String buildContractConfirmationContent(Contract contract) {
