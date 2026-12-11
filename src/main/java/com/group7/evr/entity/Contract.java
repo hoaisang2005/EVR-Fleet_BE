@@ -49,11 +49,14 @@ public class Contract {
     @Column(name = "TotalPrice", precision = 18, scale = 2)
     private BigDecimal totalPrice;
 
-    @Column(name = "RenterSignature", columnDefinition = "NVARCHAR(255)")
+    @Column(name = "RenterSignature", columnDefinition = "NVARCHAR(MAX)")
     private String renterSignature;
 
-    @Column(name = "StaffSignature", columnDefinition = "NVARCHAR(255)")
+    @Column(name = "StaffSignature", columnDefinition = "NVARCHAR(MAX)")
     private String staffSignature;
+
+    @Column(name = "ContractImage", columnDefinition = "NVARCHAR(MAX)")
+    private String contractImage;
 
     @Column(name = "SignedAt")
     private LocalDateTime signedAt;

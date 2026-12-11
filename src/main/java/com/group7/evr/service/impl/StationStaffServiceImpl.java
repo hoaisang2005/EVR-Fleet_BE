@@ -127,12 +127,42 @@ public class StationStaffServiceImpl implements StationStaffService {
         return reportRepository.findByContractContractIdOrderByReportTimeAsc(contractId);
     }
 
+    private static final int MAX_IMAGE_PAYLOAD_LENGTH = 2_000_000;
+
+    private void validateImageOrSignature(String value, String fieldLabel) {
+        if (value == null || value.isBlank()) return;
+        String trimmed = value.trim();
+        if (trimmed.length() > MAX_IMAGE_PAYLOAD_LENGTH) {
+            throw new IllegalArgumentException(fieldLabel + " vượt quá dung lượng tối đa cho phép");
+        }
+        if (trimmed.startsWith("data:")) {
+            if (!trimmed.startsWith("data:image/png;base64,")
+                    && !trimmed.startsWith("data:image/jpeg;base64,")
+                    && !trimmed.startsWith("data:image/jpg;base64,")
+                    && !trimmed.startsWith("data:image/webp;base64,")) {
+                throw new IllegalArgumentException(fieldLabel + " chỉ hỗ trợ ảnh PNG, JPG hoặc WEBP");
+            }
+        } else if (trimmed.length() > 255) {
+            throw new IllegalArgumentException(fieldLabel + " không hợp lệ");
+        }
+    }
+
     @Override
     public Contract signContract(Integer staffId, Integer contractId, String renterSignature, String staffSignature) {
+        return signContract(staffId, contractId, renterSignature, staffSignature, null, null);
+    }
+
+    @Override
+    public Contract signContract(Integer staffId, Integer contractId, String renterSignature, String staffSignature,
+                                 String contractImage, String renterIdCardImage) {
         if (renterSignature == null || renterSignature.trim().isEmpty()
                 || staffSignature == null || staffSignature.trim().isEmpty()) {
             throw new IllegalArgumentException("Chữ ký khách hàng và chữ ký nhân viên không được để trống");
         }
+        validateImageOrSignature(renterSignature, "Chữ ký khách hàng");
+        validateImageOrSignature(staffSignature, "Chữ ký nhân viên");
+        validateImageOrSignature(contractImage, "Ảnh hợp đồng đã ký");
+        validateImageOrSignature(renterIdCardImage, "Ảnh căn cước công dân");
 
         User staff = userRepository.findById(staffId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy nhân viên"));
@@ -154,8 +184,21 @@ public class StationStaffServiceImpl implements StationStaffService {
         }
 
         contract.setStaff(staff);
-        contract.setRenterSignature(renterSignature.trim());
+        // Preserve customer's original handwritten image signature if already signed earlier
+        boolean existingIsImage = contract.getRenterSignature() != null
+                && contract.getRenterSignature().trim().startsWith("data:image/");
+        if (!existingIsImage) {
+            contract.setRenterSignature(renterSignature.trim());
+        }
         contract.setStaffSignature(staffSignature.trim());
+        if (contractImage != null && !contractImage.trim().isEmpty()) {
+            contract.setContractImage(contractImage.trim());
+        }
+        if (renterIdCardImage != null && !renterIdCardImage.trim().isEmpty() && contract.getUser() != null) {
+            User renter = contract.getUser();
+            renter.setPersonalIdImage(renterIdCardImage.trim());
+            userRepository.save(renter);
+        }
         contract.setSignedAt(LocalDateTime.now());
         contract.setStatus(ContractStatus.ACTIVE);
 

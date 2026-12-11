@@ -8,6 +8,7 @@ import java.util.Map;
 
 public interface ContractService {
     Contract createContract(Contract contract, User user);
+    Contract createContract(Contract contract, User user, String depositMethod);
     Contract getContractById(Integer contractId);
     List<Map<String, Object>> getVehicleBookedSlots(Integer vehicleId);
     Contract checkInContract(Integer contractId, User user, User staff);
@@ -21,6 +22,7 @@ public interface ContractService {
     List<Contract> getCheckInQueue(Integer staffId);
     List<Contract> getReturnQueue(Integer staffId);
     Map<String, Object> getStaffContractsWithDetails(Integer staffId);
+    Map<String, Object> getAllContractsForAdmin(Integer stationId, String status);
     Map<String, Object> getContractFullDetails(Integer contractId);
     Map<String, Object> getUserAnalytics(Integer userId);
     Map<String, Object> getAdvancedUserAnalytics(Integer userId);

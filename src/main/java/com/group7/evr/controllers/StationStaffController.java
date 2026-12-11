@@ -30,7 +30,9 @@ public class StationStaffController {
                         staffId,
                         request.getContractId(),
                         request.getRenterSignature(),
-                        request.getStaffSignature()
+                        request.getStaffSignature(),
+                        request.getContractImage(),
+                        request.getRenterIdCardImage()
                 )
         );
     }
@@ -45,6 +47,8 @@ public class StationStaffController {
         private Integer contractId;
         private String renterSignature;
         private String staffSignature;
+        private String contractImage;
+        private String renterIdCardImage;
     }
 
     @PostMapping("/handover")
