@@ -259,7 +259,11 @@ class FullEndToEndAutoTest {
                 .andExpect(jsonPath("$.status").value("COMPLETED"));
 
         assertEquals(VehicleStatus.AVAILABLE, vehicleRepository.findById(vehicle1.getVehicleId()).orElseThrow().getStatus());
-        assertEquals(1, paymentRepository.findByContractContractId(contractId).size());
+        // 1 auto-created DEPOSIT (now REFUNDED) + 1 RENTAL_CONTRACT (SUCCESS)
+        var contractPayments = paymentRepository.findByContractContractId(contractId);
+        assertEquals(2, contractPayments.size());
+        assertEquals(1, contractPayments.stream().filter(p -> PaymentType.RENTAL_CONTRACT.equals(p.getPaymentType())).count());
+        assertEquals(1, contractPayments.stream().filter(p -> PaymentType.DEPOSIT.equals(p.getPaymentType()) && PaymentStatus.REFUNDED.equals(p.getStatus())).count());
 
         // 6. Customer calling settlement afterwards does NOT create a duplicate Payment
         mockMvc.perform(post("/api/contracts/" + contractId + "/settlement")
@@ -271,7 +275,7 @@ class FullEndToEndAutoTest {
                 .andExpect(jsonPath("$.alreadySettled").value(true))
                 .andExpect(jsonPath("$.remainingDue").value(0));
 
-        assertEquals(1, paymentRepository.findByContractContractId(contractId).size());
+        assertEquals(2, paymentRepository.findByContractContractId(contractId).size());
     }
 
     @Test
@@ -467,15 +471,12 @@ class FullEndToEndAutoTest {
         int contractId = objectMapper.readTree(cRes.getResponse().getContentAsString()).get("contractId").asInt();
         Contract savedContract = contractRepository.findById(contractId).orElseThrow();
 
-        // 2. Record a HELD DEPOSIT in unified Payment table
-        Payment deposit = new Payment();
-        deposit.setContract(savedContract);
-        deposit.setPaymentType(PaymentType.DEPOSIT);
-        deposit.setMethod(PaymentMethod.E_WALLET);
-        deposit.setAmount(new BigDecimal("2000000"));
-        deposit.setStatus(PaymentStatus.HELD);
-        deposit.setTransactionRef("TXN-DP-TEST");
-        deposit = paymentRepository.save(deposit);
+        // 2. Contract creation automatically recorded a HELD DEPOSIT in unified Payment table
+        Payment deposit = paymentRepository.findByContractContractId(contractId).stream()
+                .filter(p -> PaymentType.DEPOSIT.equals(p.getPaymentType()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(PaymentStatus.HELD, deposit.getStatus());
 
         // Admin filter by paymentType=DEPOSIT works
         mockMvc.perform(get("/api/admin/payments")
