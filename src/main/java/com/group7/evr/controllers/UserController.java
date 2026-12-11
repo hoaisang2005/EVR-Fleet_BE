@@ -47,6 +47,21 @@ public class UserController {
         return ResponseEntity.ok(Map.of("message", "Email xác thực mới đã được gửi. Vui lòng kiểm tra hộp thư của bạn."));
     }
 
+    @PostMapping("/users/verify-otp")
+    public ResponseEntity<Map<String, Object>> verifyOtp(@RequestBody Map<String, String> payload) {
+        User verifiedUser = userService.verifyOtp(payload.get("email"), payload.get("otp"));
+        return ResponseEntity.ok(Map.of(
+                "message", "Xác thực tài khoản thành công! Bạn có thể đăng nhập ngay.",
+                "user", verifiedUser
+        ));
+    }
+
+    @PostMapping("/users/resend-otp")
+    public ResponseEntity<Map<String, String>> resendOtp(@RequestBody Map<String, String> payload) {
+        userService.resendOtp(payload.get("email"));
+        return ResponseEntity.ok(Map.of("message", "Mã OTP mới đã được gửi đến email của bạn."));
+    }
+
     @GetMapping("/users/me")
     public ResponseEntity<User> getCurrentUser(HttpServletRequest request) {
         Object authId = request.getAttribute("authenticatedUserId");

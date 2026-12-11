@@ -27,6 +27,10 @@ public class ContractServiceImpl implements ContractService {
     private static final Set<ContractStatus> ACTIVE_CONTRACT_STATUSES =
             Set.of(ContractStatus.PENDING, ContractStatus.ACTIVE);
     private static final BigDecimal DEFAULT_BASE_PRICE = new BigDecimal("250000");
+    private static final BigDecimal DEPOSIT_RATE = new BigDecimal("0.30");
+    private static final BigDecimal MIN_DEPOSIT = new BigDecimal("200000");
+    private static final BigDecimal MAX_DEPOSIT = new BigDecimal("2000000");
+    private static final int MAX_IMAGE_DATA_LENGTH = 2_000_000;
 
     private final ContractRepository contractRepository;
     private final BookingRepository bookingRepository;
@@ -60,9 +64,56 @@ public class ContractServiceImpl implements ContractService {
         return basePrice.multiply(BigDecimal.valueOf(days));
     }
 
+    private BigDecimal calculateDepositAmount(BigDecimal totalPrice) {
+        if (totalPrice == null || totalPrice.compareTo(BigDecimal.ZERO) <= 0) {
+            return MIN_DEPOSIT;
+        }
+        BigDecimal raw = totalPrice.multiply(DEPOSIT_RATE);
+        // Round to nearest 1,000 VND
+        BigDecimal rounded = raw.divide(new BigDecimal("1000"), 0, java.math.RoundingMode.HALF_UP)
+                .multiply(new BigDecimal("1000"));
+        BigDecimal bounded = rounded.max(MIN_DEPOSIT).min(MAX_DEPOSIT);
+        return bounded.min(totalPrice);
+    }
+
+    private PaymentMethod parsePaymentMethod(String methodName, PaymentMethod fallback) {
+        if (methodName == null || methodName.isBlank()) {
+            return fallback;
+        }
+        try {
+            return PaymentMethod.valueOf(methodName.trim().toUpperCase());
+        } catch (IllegalArgumentException ignored) {
+            return fallback;
+        }
+    }
+
+    private void validateSignatureOrImage(String value, String fieldLabel) {
+        if (value == null || value.isBlank()) return;
+        String trimmed = value.trim();
+        if (trimmed.length() > MAX_IMAGE_DATA_LENGTH) {
+            throw new IllegalArgumentException(fieldLabel + " vượt quá dung lượng tối đa cho phép.");
+        }
+        if (trimmed.startsWith("data:")) {
+            if (!trimmed.startsWith("data:image/png;base64,")
+                    && !trimmed.startsWith("data:image/jpeg;base64,")
+                    && !trimmed.startsWith("data:image/jpg;base64,")
+                    && !trimmed.startsWith("data:image/webp;base64,")) {
+                throw new IllegalArgumentException(fieldLabel + " chỉ hỗ trợ định dạng ảnh PNG, JPG hoặc WEBP.");
+            }
+        } else if (trimmed.length() > 255) {
+            throw new IllegalArgumentException(fieldLabel + " không hợp lệ.");
+        }
+    }
+
     @Override
     @Transactional
     public Contract createContract(Contract contract, User user) {
+        return createContract(contract, user, null);
+    }
+
+    @Override
+    @Transactional
+    public Contract createContract(Contract contract, User user, String depositMethod) {
         if (contract.getStartTime() == null || contract.getEndTime() == null) {
             throw new IllegalArgumentException("Thời gian nhận xe và trả xe không được để trống");
         }
@@ -119,12 +170,32 @@ public class ContractServiceImpl implements ContractService {
         contract.setStatus(ContractStatus.PENDING);
         contract.setCreatedAt(LocalDateTime.now());
         if (contract.getRenterSignature() != null && !contract.getRenterSignature().trim().isEmpty()) {
+            validateSignatureOrImage(contract.getRenterSignature(), "Chữ ký khách hàng");
             contract.setRenterSignature(contract.getRenterSignature().trim());
             contract.setSignedAt(LocalDateTime.now());
         }
+        if (contract.getContractImage() != null && !contract.getContractImage().trim().isEmpty()) {
+            validateSignatureOrImage(contract.getContractImage(), "Ảnh hợp đồng");
+            contract.setContractImage(contract.getContractImage().trim());
+        }
 
         Contract saved = contractRepository.save(contract);
-        userService.logAudit(user, "Created vehicle rental contract " + saved.getContractId());
+
+        // Automatically record held Deposit payment for pickup appointment
+        BigDecimal depositAmount = calculateDepositAmount(saved.getTotalPrice());
+        Payment deposit = new Payment();
+        deposit.setContract(saved);
+        deposit.setPaymentType(PaymentType.DEPOSIT);
+        deposit.setMethod(parsePaymentMethod(depositMethod, PaymentMethod.E_WALLET));
+        deposit.setAmount(depositAmount);
+        deposit.setStatus(PaymentStatus.HELD);
+        deposit.setPaymentDate(LocalDateTime.now());
+        deposit.setTransactionRef("DEP-CT-" + (saved.getContractId() != null ? saved.getContractId() : 0)
+                + "-" + (System.currentTimeMillis() % 10000));
+        paymentRepository.save(deposit);
+
+        userService.logAudit(user, "Created vehicle rental contract " + saved.getContractId()
+                + " with held deposit " + depositAmount);
         try {
             emailService.sendContractConfirmation(saved);
         } catch (Exception ex) {
@@ -212,17 +283,19 @@ public class ContractServiceImpl implements ContractService {
             vehicleRepository.save(vehicle);
         }
 
-        // Record unified rental payment if not already settled, and refund any held deposit
+        // Record unified rental payment (including late fee if returned late) and refund any held deposit
         List<Payment> existingPayments = paymentRepository.findByContractContractId(contractId);
         boolean hasRentalPayment = existingPayments.stream()
                 .anyMatch(p -> PaymentType.RENTAL_CONTRACT.equals(p.getPaymentType())
                         && PaymentStatus.SUCCESS.equals(p.getStatus()));
         if (!hasRentalPayment && contract.getTotalPrice() != null) {
+            BigDecimal lateFee = calculateLateFee(contract, contract.getActualReturnTime());
+            BigDecimal finalAmount = contract.getTotalPrice().add(lateFee);
             Payment payment = new Payment();
             payment.setContract(contract);
             payment.setPaymentType(PaymentType.RENTAL_CONTRACT);
             payment.setMethod(PaymentMethod.CASH);
-            payment.setAmount(contract.getTotalPrice());
+            payment.setAmount(finalAmount);
             payment.setStatus(PaymentStatus.SUCCESS);
             payment.setPaymentDate(LocalDateTime.now());
             payment.setTransactionRef("TXN-CT-" + contractId);
@@ -359,6 +432,14 @@ public class ContractServiceImpl implements ContractService {
 
         contract.setStatus(ContractStatus.DENIED);
         contract.setStaff(staff);
+        List<Payment> existingPayments = paymentRepository.findByContractContractId(contractId);
+        for (Payment p : existingPayments) {
+            if (PaymentType.DEPOSIT.equals(p.getPaymentType()) && PaymentStatus.HELD.equals(p.getStatus())) {
+                p.setStatus(PaymentStatus.REFUNDED);
+                p.setRefundDate(LocalDateTime.now());
+                paymentRepository.save(p);
+            }
+        }
         Contract saved = contractRepository.save(contract);
         userService.logAudit(staff, "Denied contract " + contractId + (reason != null ? ": " + reason : ""));
         try {
@@ -369,19 +450,37 @@ public class ContractServiceImpl implements ContractService {
         return saved;
     }
 
+    /**
+     * Late return fee policy:
+     * - <= 1 hour (0-60 min, incl. 30-60 min grace): 0 VND
+     * - > 1 hour and < 2 hours (61-119 min): 50,000 VND
+     * - >= 2 hours and <= 24 hours (120-1440 min): 100,000 VND (max within 24h)
+     * - > 24 hours (> 1440 min): 200,000 VND (max over 24h)
+     */
+    BigDecimal calculateLateFee(Contract contract, LocalDateTime returnTime) {
+        if (contract == null || contract.getEndTime() == null || returnTime == null) {
+            return BigDecimal.ZERO;
+        }
+        long lateMinutes = Duration.between(contract.getEndTime(), returnTime).toMinutes();
+        if (lateMinutes <= 60L) {
+            return BigDecimal.ZERO;
+        }
+        if (lateMinutes < 120L) {
+            return new BigDecimal("50000");
+        }
+        if (lateMinutes <= 1440L) {
+            return new BigDecimal("100000");
+        }
+        return new BigDecimal("200000");
+    }
+
     @Override
     @Transactional
     public Map<String, Object> settleContract(Integer contractId, User actor, String paymentMethod) {
         Contract contract = getContractById(contractId);
         BigDecimal basePrice = contract.getTotalPrice() != null ? contract.getTotalPrice() : BigDecimal.ZERO;
-        BigDecimal lateFee = BigDecimal.ZERO;
-        if (contract.getEndTime() != null) {
-            LocalDateTime returnTime = contract.getActualReturnTime() != null ? contract.getActualReturnTime() : LocalDateTime.now();
-            if (returnTime.isAfter(contract.getEndTime().plusMinutes(30))) {
-                long lateHours = Math.max(1L, Duration.between(contract.getEndTime(), returnTime).toHours());
-                lateFee = BigDecimal.valueOf(lateHours * 50000L);
-            }
-        }
+        LocalDateTime returnTime = contract.getActualReturnTime() != null ? contract.getActualReturnTime() : LocalDateTime.now();
+        BigDecimal lateFee = calculateLateFee(contract, returnTime);
         BigDecimal damageFee = BigDecimal.ZERO;
         BigDecimal energyFee = BigDecimal.ZERO;
         BigDecimal extraFees = lateFee.add(damageFee).add(energyFee);
@@ -492,6 +591,51 @@ public class ContractServiceImpl implements ContractService {
     }
 
     @Override
+    public Map<String, Object> getAllContractsForAdmin(Integer stationId, String status) {
+        List<Contract> all = stationId != null
+                ? contractRepository.findByStationStationId(stationId)
+                : contractRepository.findAll();
+
+        ContractStatus parsedStatus = null;
+        if (status != null && !status.trim().isEmpty()) {
+            try {
+                parsedStatus = ContractStatus.fromString(status.trim());
+            } catch (IllegalArgumentException ignored) {
+                parsedStatus = null;
+            }
+        }
+        final ContractStatus filterStatus = parsedStatus;
+
+        List<Contract> filtered = all.stream()
+                .filter(c -> filterStatus == null || filterStatus.equals(c.getStatus()))
+                .sorted((a, b) -> {
+                    LocalDateTime ta = a.getCreatedAt() != null ? a.getCreatedAt() : a.getStartTime();
+                    LocalDateTime tb = b.getCreatedAt() != null ? b.getCreatedAt() : b.getStartTime();
+                    if (ta != null && tb != null) {
+                        int cmp = tb.compareTo(ta);
+                        if (cmp != 0) return cmp;
+                    }
+                    return Integer.compare(
+                            b.getContractId() != null ? b.getContractId() : 0,
+                            a.getContractId() != null ? a.getContractId() : 0
+                    );
+                })
+                .toList();
+
+        long pendingCount = all.stream().filter(c -> ContractStatus.PENDING.equals(c.getStatus())).count();
+        long activeCount = all.stream().filter(c -> ContractStatus.ACTIVE.equals(c.getStatus())).count();
+        long completedCount = all.stream().filter(c -> ContractStatus.COMPLETED.equals(c.getStatus())).count();
+
+        Map<String, Object> response = new HashMap<>();
+        response.put("contracts", filtered);
+        response.put("totalCount", all.size());
+        response.put("pendingCount", pendingCount);
+        response.put("activeCount", activeCount);
+        response.put("completedCount", completedCount);
+        return response;
+    }
+
+    @Override
     public Map<String, Object> getContractFullDetails(Integer contractId) {
         Contract contract = getContractById(contractId);
         List<Payment> payments = paymentRepository.findByContractContractId(contractId);
@@ -503,10 +647,16 @@ public class ContractServiceImpl implements ContractService {
         boolean settled = contract.getTotalPrice() != null
                 && paidAmount.compareTo(contract.getTotalPrice()) >= 0;
 
+        Payment depositPayment = payments.stream()
+                .filter(p -> PaymentType.DEPOSIT.equals(p.getPaymentType()))
+                .reduce((first, second) -> second)
+                .orElse(null);
+
         Map<String, Object> response = new HashMap<>();
         response.put("contract", contract);
         response.put("handoverReports", reportRepository.findByContractContractIdOrderByReportTimeAsc(contractId));
         response.put("payments", payments);
+        response.put("depositPayment", depositPayment);
         response.put("paidAmount", paidAmount);
         response.put("settled", settled);
         return response;

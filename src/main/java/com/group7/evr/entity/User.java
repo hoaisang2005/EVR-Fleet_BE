@@ -43,10 +43,10 @@ public class User {
     @Column(name = "Address", columnDefinition = "NVARCHAR(255)")
     private String address;
 
-    @Column(name = "PersonalIdImage", columnDefinition = "NVARCHAR(255)")
+    @Column(name = "PersonalIdImage", columnDefinition = "NVARCHAR(MAX)")
     private String personalIdImage;
 
-    @Column(name = "LicenseImage", columnDefinition = "NVARCHAR(255)")
+    @Column(name = "LicenseImage", columnDefinition = "NVARCHAR(MAX)")
     private String licenseImage;
 
     @Column(name = "CreatedAt")

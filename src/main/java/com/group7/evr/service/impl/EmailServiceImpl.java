@@ -1,7 +1,7 @@
 package com.group7.evr.service.impl;
-import com.group7.evr.entity.*;
 
 import com.group7.evr.entity.Booking;
+import com.group7.evr.entity.Contract;
 import com.group7.evr.entity.Feedback;
 import com.group7.evr.entity.IssueReport;
 import com.group7.evr.entity.Station;
@@ -29,9 +29,6 @@ public class EmailServiceImpl implements EmailService {
     @Value("${app.mail.from:no-reply@evr.vn}")
     private String defaultSender;
 
-    @Value("${spring.mail.username:}")
-    private String mailUsername;
-
     @Value("${app.mail.registration-subject:Chào mừng đến EVR}")
     private String registrationSubject;
 
@@ -48,13 +45,15 @@ public class EmailServiceImpl implements EmailService {
     private String complaintResponseSubject;
 
     @Override
-    public void sendRegistrationConfirmation(User user, String verificationLink) {
+    public void sendRegistrationConfirmation(User user, String otpCode) {
         if (user == null || !StringUtils.hasText(user.getEmail())) {
             log.warn("Skip sending registration email because user email is missing");
             return;
         }
-        log.info("Email verification link for {}: {}", user.getEmail(), verificationLink);
-        sendPlainText(user.getEmail(), registrationSubject, templateProvider.buildRegistrationContent(user, verificationLink));
+        String subject = StringUtils.hasText(otpCode)
+                ? String.format("[%s] Mã OTP xác thực tài khoản EVR Fleet", otpCode)
+                : registrationSubject;
+        sendEmail(user.getEmail(), subject, templateProvider.buildRegistrationContent(user, otpCode), true);
     }
 
     @Override
@@ -124,17 +123,17 @@ public class EmailServiceImpl implements EmailService {
     }
 
     private void sendPlainText(String to, String subject, String body) {
-        if (!StringUtils.hasText(mailUsername)) {
-            log.warn("SMTP not configured (MAIL_USERNAME empty); skipping outbound email '{}' to {}", subject, to);
-            return;
-        }
+        sendEmail(to, subject, body, false);
+    }
+
+    private void sendEmail(String to, String subject, String body, boolean isHtml) {
         try {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
             helper.setTo(to);
             helper.setFrom(defaultSender);
             helper.setSubject(subject);
-            helper.setText(body, false);
+            helper.setText(body, isHtml);
             mailSender.send(message);
             log.info("Sent email '{}' to {}", subject, to);
         } catch (MailException | MessagingException ex) {

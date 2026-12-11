@@ -44,6 +44,8 @@ import java.util.stream.Collectors;
 @Slf4j
 public class UserServiceImpl implements UserService {
     private static final long MAX_UPLOAD_BYTES = 5L * 1024L * 1024L;
+    private static final long OTP_EXPIRY_MINUTES = 10L;
+    private static final java.security.SecureRandom SECURE_RANDOM = new java.security.SecureRandom();
     private static final Set<String> ALLOWED_IMAGE_TYPES = Set.of("image/jpeg", "image/jpg", "image/png", "image/webp");
     private static final Set<String> ALLOWED_IMAGE_EXTENSIONS = Set.of(".jpg", ".jpeg", ".png", ".webp");
 
@@ -59,6 +61,15 @@ public class UserServiceImpl implements UserService {
     @Value("${app.auth.verification-url:http://localhost:8080/api/users/verify-email}")
     private String verificationEndpoint = "http://localhost:8080/api/users/verify-email";
 
+    @Value("${spring.mail.username:}")
+    private String mailUsername;
+
+    @Value("${spring.mail.password:}")
+    private String mailPassword;
+
+    @Value("${app.auth.auto-activate-without-smtp:false}")
+    private boolean autoActivateWithoutSmtp = false;
+
     @Override
     @Transactional
     public User register(UserRegistrationRequest request,
@@ -72,17 +83,32 @@ public class UserServiceImpl implements UserService {
             throw new IllegalStateException("Email đã được đăng ký. Vui lòng sử dụng email khác.");
         }
 
+        boolean smtpConfigured = StringUtils.hasText(mailUsername) && StringUtils.hasText(mailPassword);
+
         User user = new User();
         user.setRole(UserRole.CUSTOMER);
-        user.setStatus(UserStatus.PENDING_VERIFICATION);
         user.setName(request.getName() != null ? request.getName().trim() : null);
         user.setEmail(normalizedEmail);
         user.setPhone(request.getPhone() != null ? request.getPhone().trim() : null);
         user.setAddress(request.getAddress() != null ? request.getAddress().trim() : null);
         user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
-        user.setEmailVerified(Boolean.FALSE);
-        user.setVerificationToken(UUID.randomUUID().toString());
-        user.setVerificationTokenExpiry(LocalDateTime.now().plus(24, ChronoUnit.HOURS));
+        if (smtpConfigured) {
+            user.setStatus(UserStatus.PENDING_VERIFICATION);
+            user.setEmailVerified(Boolean.FALSE);
+            user.setVerificationToken(generateOtpCode());
+            user.setVerificationTokenExpiry(LocalDateTime.now().plus(OTP_EXPIRY_MINUTES, ChronoUnit.MINUTES));
+        } else if (autoActivateWithoutSmtp) {
+            user.setStatus(UserStatus.ACTIVE);
+            user.setEmailVerified(Boolean.TRUE);
+            user.setVerifiedAt(LocalDateTime.now());
+            user.setVerificationToken(null);
+            user.setVerificationTokenExpiry(null);
+        } else {
+            user.setStatus(UserStatus.PENDING_VERIFICATION);
+            user.setEmailVerified(Boolean.FALSE);
+            user.setVerificationToken(UUID.randomUUID().toString());
+            user.setVerificationTokenExpiry(LocalDateTime.now().plus(24, ChronoUnit.HOURS));
+        }
         if (request.getDateOfBirth() != null) {
             user.setDateOfBirth(Date.valueOf(request.getDateOfBirth()));
         }
@@ -99,10 +125,73 @@ public class UserServiceImpl implements UserService {
         User savedUser = userRepository.save(user);
         logAudit(savedUser, "Registered user " + savedUser.getUserId());
 
-        String verificationLink = buildVerificationLink(savedUser.getVerificationToken());
-
-        emailService.sendRegistrationConfirmation(savedUser, verificationLink);
+        if (smtpConfigured) {
+            emailService.sendRegistrationConfirmation(savedUser, savedUser.getVerificationToken());
+        } else if (!autoActivateWithoutSmtp) {
+            String verificationLink = buildVerificationLink(savedUser.getVerificationToken());
+            emailService.sendRegistrationConfirmation(savedUser, verificationLink);
+        }
         return sanitizeUserData(savedUser);
+    }
+
+    private String generateOtpCode() {
+        return String.format("%06d", SECURE_RANDOM.nextInt(1_000_000));
+    }
+
+    @Override
+    @Transactional
+    public User verifyOtp(String email, String otp) {
+        String normalizedEmail = normalizeEmail(email);
+        if (!StringUtils.hasText(normalizedEmail) || !StringUtils.hasText(otp)) {
+            throw new IllegalArgumentException("Vui lòng nhập đầy đủ email và mã OTP 6 chữ số");
+        }
+        User user = findUserByEmail(normalizedEmail);
+        if (user == null) {
+            throw new IllegalArgumentException("Không tìm thấy tài khoản với email này");
+        }
+        if (Boolean.TRUE.equals(user.getEmailVerified()) && UserStatus.ACTIVE.equals(user.getStatus())) {
+            return sanitizeUserData(user);
+        }
+        if (!StringUtils.hasText(user.getVerificationToken())
+                || !user.getVerificationToken().equals(otp.trim())) {
+            throw new IllegalArgumentException("Mã OTP không chính xác. Vui lòng kiểm tra lại.");
+        }
+        if (user.getVerificationTokenExpiry() != null
+                && user.getVerificationTokenExpiry().isBefore(LocalDateTime.now())) {
+            throw new IllegalArgumentException("Mã OTP đã hết hạn. Vui lòng bấm Gửi lại mã OTP.");
+        }
+
+        user.setEmailVerified(Boolean.TRUE);
+        user.setVerifiedAt(LocalDateTime.now());
+        user.setVerificationToken(null);
+        user.setVerificationTokenExpiry(null);
+        user.setStatus(UserStatus.ACTIVE);
+
+        User saved = userRepository.save(user);
+        logAudit(saved, "User verified email via OTP");
+        return sanitizeUserData(saved);
+    }
+
+    @Override
+    @Transactional
+    public void resendOtp(String email) {
+        String normalizedEmail = normalizeEmail(email);
+        if (!StringUtils.hasText(normalizedEmail)) {
+            throw new IllegalArgumentException("Vui lòng nhập địa chỉ email.");
+        }
+        User user = findUserByEmail(normalizedEmail);
+        if (user == null) {
+            throw new IllegalArgumentException("Không tìm thấy tài khoản với email này.");
+        }
+        if (Boolean.TRUE.equals(user.getEmailVerified()) && UserStatus.ACTIVE.equals(user.getStatus())) {
+            throw new IllegalStateException("Tài khoản đã được xác thực. Bạn có thể đăng nhập ngay.");
+        }
+        String newOtp = generateOtpCode();
+        user.setVerificationToken(newOtp);
+        user.setVerificationTokenExpiry(LocalDateTime.now().plus(OTP_EXPIRY_MINUTES, ChronoUnit.MINUTES));
+        User saved = userRepository.save(user);
+        logAudit(saved, "Resent OTP verification code");
+        emailService.sendRegistrationConfirmation(saved, newOtp);
     }
 
     @Override
@@ -199,7 +288,7 @@ public class UserServiceImpl implements UserService {
             throw new SecurityException("Đường dẫn tệp không hợp lệ.");
         }
         Files.write(path, file.getBytes());
-        return fileName;
+        return "/uploads/" + fileName;
     }
 
     private String buildVerificationLink(String token) {
