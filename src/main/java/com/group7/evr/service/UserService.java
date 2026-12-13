@@ -17,6 +17,10 @@ public interface UserService {
 
     void resendVerificationEmail(String email);
 
+    User verifyOtp(String email, String otp);
+
+    void resendOtp(String email);
+
     User verifyUser(Integer userId, User staff);
 
     User getUserById(Integer userId);

@@ -99,6 +99,8 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         if (path.equals("/api/users/login")
                 || path.equals("/api/users/register")
                 || path.equals("/api/users/verify-email")
+                || path.equals("/api/users/verify-otp")
+                || path.equals("/api/users/resend-otp")
                 || (HttpMethod.POST.matches(method) && path.equals("/api/users/resend-verification"))) {
             return true;
         }

@@ -47,9 +47,9 @@ public class DevDataSeeder implements CommandLineRunner {
         Station st2 = createStation("Chi Nhánh Thanh Khê", "456 Điện Biên Phủ, Q. Thanh Khê, Đà Nẵng", "0236765432", "24/7", 16.0719, 108.1965);
         Station st3 = createStation("Chi Nhánh Sơn Trà", "789 Ngô Quyền, Q. Sơn Trà, Đà Nẵng", "0236345678", "24/7", 16.0793, 108.2305);
 
-        Model vf5 = createModel("VinFast", "VF 5 Plus", "Compact SUV", "450000", "Màn hình 10 inch;ADAS;Sạc nhanh");
-        Model vf8 = createModel("VinFast", "VF 8 Plus", "SUV", "950000", "Màn hình 15.6 inch;ADAS cấp 2+;Sạc nhanh DC 150kW");
-        Model vf9 = createModel("VinFast", "VF 9 Plus", "Full-Size SUV", "1350000", "7 chỗ;Sạc nhanh DC 150kW;Cửa sổ trời Panorama");
+        Model vf5 = createModel("VinFast", "VF 5 Plus", "Compact SUV", "450000", "Màn hình 10 inch;ADAS;Sạc nhanh", "/images/model/vf5.png");
+        Model vf8 = createModel("VinFast", "VF 8 Plus", "SUV", "950000", "Màn hình 15.6 inch;ADAS cấp 2+;Sạc nhanh DC 150kW", "/images/model/vf8.png");
+        Model vf9 = createModel("VinFast", "VF 9 Plus", "Full-Size SUV", "1350000", "7 chỗ;Sạc nhanh DC 150kW;Cửa sổ trời Panorama", "/images/model/vf9.png");
 
         Vehicle v1 = createVehicle(vf8, st1, "43A-888.88", "95", "1200", VehicleStatus.AVAILABLE);
         Vehicle v2 = createVehicle(vf5, st1, "43A-555.12", "88", "2400", VehicleStatus.AVAILABLE);
@@ -203,13 +203,14 @@ public class DevDataSeeder implements CommandLineRunner {
         return stationRepository.save(s);
     }
 
-    private Model createModel(String brand, String modelName, String type, String price, String features) {
+    private Model createModel(String brand, String modelName, String type, String price, String features, String imageUrl) {
         Model m = new Model();
         m.setBrand(brand);
         m.setModelName(modelName);
         m.setVehicleType(type);
         m.setBasePrice(new BigDecimal(price));
         m.setFeatures(features);
+        m.setImageUrl(imageUrl);
         return modelRepository.save(m);
     }
 

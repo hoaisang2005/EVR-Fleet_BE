@@ -6,10 +6,13 @@ import com.group7.evr.entity.VehicleConditionReport;
 import com.group7.evr.service.ContractService;
 import com.group7.evr.service.StationStaffService;
 import com.group7.evr.service.UserService;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -27,22 +30,43 @@ public class ContractController {
     private final StationStaffService stationStaffService;
     private final UserService userService;
 
+    private void assertContractAccess(HttpServletRequest request, Contract contract) {
+        if (request == null || contract == null) return;
+        Object authUserId = request.getAttribute("authenticatedUserId");
+        Object authRole = request.getAttribute("authenticatedUserRole");
+        if (authUserId == null || authRole == null) return;
+        String role = authRole.toString().toUpperCase();
+        if ("ADMIN".equals(role) || "STAFF".equals(role)) return;
+        Integer ownerId = contract.getUser() != null ? contract.getUser().getUserId() : null;
+        if (ownerId == null || !ownerId.toString().equals(authUserId.toString())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Bạn không có quyền truy cập hợp đồng này.");
+        }
+    }
+
     @PostMapping("/contracts")
     public ResponseEntity<Contract> createContract(
             @RequestBody Contract contract,
-            @RequestParam Integer userId) {
+            @RequestParam Integer userId,
+            @RequestParam(required = false) String depositMethod) {
         User user = userService.getUserById(userId);
-        return ResponseEntity.ok(contractService.createContract(contract, user));
+        return ResponseEntity.ok(contractService.createContract(contract, user, depositMethod));
     }
 
     @GetMapping("/contracts/{id}")
-    public ResponseEntity<Contract> getContractById(@PathVariable Integer id) {
-        return ResponseEntity.ok(contractService.getContractById(id));
+    public ResponseEntity<Contract> getContractById(@PathVariable Integer id, HttpServletRequest request) {
+        Contract contract = contractService.getContractById(id);
+        assertContractAccess(request, contract);
+        return ResponseEntity.ok(contract);
     }
 
     @GetMapping("/contracts/{id}/details")
-    public ResponseEntity<Map<String, Object>> getContractFullDetails(@PathVariable Integer id) {
-        return ResponseEntity.ok(contractService.getContractFullDetails(id));
+    public ResponseEntity<Map<String, Object>> getContractFullDetails(@PathVariable Integer id, HttpServletRequest request) {
+        Map<String, Object> details = contractService.getContractFullDetails(id);
+        Object c = details.get("contract");
+        if (c instanceof Contract contract) {
+            assertContractAccess(request, contract);
+        }
+        return ResponseEntity.ok(details);
     }
 
     @GetMapping("/contracts/vehicle/{vehicleId}/booked-slots")
@@ -94,7 +118,9 @@ public class ContractController {
     public ResponseEntity<Contract> modifyContract(
             @PathVariable Integer id,
             @RequestParam Integer userId,
-            @RequestBody Contract updates) {
+            @RequestBody Contract updates,
+            HttpServletRequest request) {
+        assertContractAccess(request, contractService.getContractById(id));
         User actor = userService.getUserById(userId);
         return ResponseEntity.ok(contractService.modifyContract(id, updates, actor));
     }
@@ -102,7 +128,9 @@ public class ContractController {
     @DeleteMapping("/contracts/{id}")
     public ResponseEntity<Contract> cancelContract(
             @PathVariable Integer id,
-            @RequestParam Integer userId) {
+            @RequestParam Integer userId,
+            HttpServletRequest request) {
+        assertContractAccess(request, contractService.getContractById(id));
         User actor = userService.getUserById(userId);
         return ResponseEntity.ok(contractService.cancelContract(id, actor));
     }
@@ -121,7 +149,9 @@ public class ContractController {
     public ResponseEntity<Map<String, Object>> settleContract(
             @PathVariable Integer id,
             @RequestParam Integer userId,
-            @RequestBody(required = false) Map<String, String> body) {
+            @RequestBody(required = false) Map<String, String> body,
+            HttpServletRequest request) {
+        assertContractAccess(request, contractService.getContractById(id));
         User actor = userService.getUserById(userId);
         String paymentMethod = body != null ? body.get("paymentMethod") : null;
         return ResponseEntity.ok(contractService.settleContract(id, actor, paymentMethod));
@@ -171,6 +201,19 @@ public class ContractController {
 
     @GetMapping("/staff/contracts/{contractId}")
     public ResponseEntity<Map<String, Object>> getStaffContractDetails(@PathVariable Integer contractId) {
+        return ResponseEntity.ok(contractService.getContractFullDetails(contractId));
+    }
+
+    // Admin global contract oversight
+    @GetMapping("/admin/contracts")
+    public ResponseEntity<Map<String, Object>> getAdminContracts(
+            @RequestParam(required = false) Integer stationId,
+            @RequestParam(required = false) String status) {
+        return ResponseEntity.ok(contractService.getAllContractsForAdmin(stationId, status));
+    }
+
+    @GetMapping("/admin/contracts/{contractId}")
+    public ResponseEntity<Map<String, Object>> getAdminContractDetails(@PathVariable Integer contractId) {
         return ResponseEntity.ok(contractService.getContractFullDetails(contractId));
     }
 

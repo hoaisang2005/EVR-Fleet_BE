@@ -218,4 +218,49 @@ class CriticalBugFixesTest {
         assertTrue(((Number) forecast.get("predictedDemand")).longValue() >= 2L);
         assertEquals(2, ((List<?>) forecast.get("demandBySegment")).size());
     }
+
+    @Test
+    void settleContract_appliesCappedLateFeeTiers() {
+        LocalDateTime end = LocalDateTime.of(2026, 12, 12, 18, 0);
+        User actor = new User();
+        actor.setUserId(8);
+        when(paymentRepository.findByContractContractId(anyInt())).thenReturn(Collections.emptyList());
+        when(paymentRepository.save(any(Payment.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        // 45 min late (30-60 min grace) -> 0 VND
+        Contract cGrace = new Contract();
+        cGrace.setContractId(101);
+        cGrace.setTotalPrice(new BigDecimal("450000"));
+        cGrace.setEndTime(end);
+        cGrace.setActualReturnTime(end.plusMinutes(45));
+        when(contractRepository.findById(101)).thenReturn(Optional.of(cGrace));
+        assertEquals(BigDecimal.ZERO, contractServiceImpl.settleContract(101, actor, "CASH").get("lateFee"));
+
+        // 90 min late (between 1h and 2h) -> 50,000 VND
+        Contract cMid = new Contract();
+        cMid.setContractId(102);
+        cMid.setTotalPrice(new BigDecimal("450000"));
+        cMid.setEndTime(end);
+        cMid.setActualReturnTime(end.plusMinutes(90));
+        when(contractRepository.findById(102)).thenReturn(Optional.of(cMid));
+        assertEquals(new BigDecimal("50000"), contractServiceImpl.settleContract(102, actor, "CASH").get("lateFee"));
+
+        // 12 hours late (2h..24h cap) -> 100,000 VND
+        Contract cWithin24h = new Contract();
+        cWithin24h.setContractId(103);
+        cWithin24h.setTotalPrice(new BigDecimal("450000"));
+        cWithin24h.setEndTime(end);
+        cWithin24h.setActualReturnTime(end.plusHours(12));
+        when(contractRepository.findById(103)).thenReturn(Optional.of(cWithin24h));
+        assertEquals(new BigDecimal("100000"), contractServiceImpl.settleContract(103, actor, "CASH").get("lateFee"));
+
+        // 30 hours late (> 24h cap) -> 200,000 VND
+        Contract cOver24h = new Contract();
+        cOver24h.setContractId(104);
+        cOver24h.setTotalPrice(new BigDecimal("450000"));
+        cOver24h.setEndTime(end);
+        cOver24h.setActualReturnTime(end.plusHours(30));
+        when(contractRepository.findById(104)).thenReturn(Optional.of(cOver24h));
+        assertEquals(new BigDecimal("200000"), contractServiceImpl.settleContract(104, actor, "CASH").get("lateFee"));
+    }
 }

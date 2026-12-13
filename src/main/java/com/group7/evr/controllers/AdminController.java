@@ -70,9 +70,6 @@ public class AdminController {
 
     @GetMapping("/complaints")
     public ResponseEntity<List<Feedback>> getComplaints(@RequestParam(required = false) String status) {
-        if (status == null) {
-            return ResponseEntity.ok(adminService.getComplaintsByStatus("Pending"));
-        }
         return ResponseEntity.ok(adminService.getComplaintsByStatus(status));
     }
 
