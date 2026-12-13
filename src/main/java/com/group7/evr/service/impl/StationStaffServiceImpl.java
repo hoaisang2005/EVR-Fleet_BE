@@ -184,12 +184,8 @@ public class StationStaffServiceImpl implements StationStaffService {
         }
 
         contract.setStaff(staff);
-        // Preserve customer's original handwritten image signature if already signed earlier
-        boolean existingIsImage = contract.getRenterSignature() != null
-                && contract.getRenterSignature().trim().startsWith("data:image/");
-        if (!existingIsImage) {
-            contract.setRenterSignature(renterSignature.trim());
-        }
+        // Both customer and staff sign together at the station counter upon vehicle pickup
+        contract.setRenterSignature(renterSignature.trim());
         contract.setStaffSignature(staffSignature.trim());
         if (contractImage != null && !contractImage.trim().isEmpty()) {
             contract.setContractImage(contractImage.trim());

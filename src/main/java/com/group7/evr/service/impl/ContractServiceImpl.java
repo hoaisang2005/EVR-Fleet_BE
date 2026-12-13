@@ -169,15 +169,11 @@ public class ContractServiceImpl implements ContractService {
         }
         contract.setStatus(ContractStatus.PENDING);
         contract.setCreatedAt(LocalDateTime.now());
-        if (contract.getRenterSignature() != null && !contract.getRenterSignature().trim().isEmpty()) {
-            validateSignatureOrImage(contract.getRenterSignature(), "Chữ ký khách hàng");
-            contract.setRenterSignature(contract.getRenterSignature().trim());
-            contract.setSignedAt(LocalDateTime.now());
-        }
-        if (contract.getContractImage() != null && !contract.getContractImage().trim().isEmpty()) {
-            validateSignatureOrImage(contract.getContractImage(), "Ảnh hợp đồng");
-            contract.setContractImage(contract.getContractImage().trim());
-        }
+        // Contracts are signed at the station counter upon pickup — always initialize unsigned
+        contract.setRenterSignature(null);
+        contract.setStaffSignature(null);
+        contract.setContractImage(null);
+        contract.setSignedAt(null);
 
         Contract saved = contractRepository.save(contract);
 
