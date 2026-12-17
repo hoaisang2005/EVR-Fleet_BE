@@ -149,12 +149,18 @@ public class StationStaffServiceImpl implements StationStaffService {
 
     @Override
     public Contract signContract(Integer staffId, Integer contractId, String renterSignature, String staffSignature) {
-        return signContract(staffId, contractId, renterSignature, staffSignature, null, null);
+        return signContract(staffId, contractId, renterSignature, staffSignature, null, null, null);
     }
 
     @Override
     public Contract signContract(Integer staffId, Integer contractId, String renterSignature, String staffSignature,
                                  String contractImage, String renterIdCardImage) {
+        return signContract(staffId, contractId, renterSignature, staffSignature, contractImage, renterIdCardImage, null);
+    }
+
+    @Override
+    public Contract signContract(Integer staffId, Integer contractId, String renterSignature, String staffSignature,
+                                 String contractImage, String renterIdCardImage, String renterLicenseImage) {
         if (renterSignature == null || renterSignature.trim().isEmpty()
                 || staffSignature == null || staffSignature.trim().isEmpty()) {
             throw new IllegalArgumentException("Chữ ký khách hàng và chữ ký nhân viên không được để trống");
@@ -163,6 +169,7 @@ public class StationStaffServiceImpl implements StationStaffService {
         validateImageOrSignature(staffSignature, "Chữ ký nhân viên");
         validateImageOrSignature(contractImage, "Ảnh hợp đồng đã ký");
         validateImageOrSignature(renterIdCardImage, "Ảnh căn cước công dân");
+        validateImageOrSignature(renterLicenseImage, "Ảnh giấy phép lái xe");
 
         User staff = userRepository.findById(staffId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy nhân viên"));
@@ -184,16 +191,30 @@ public class StationStaffServiceImpl implements StationStaffService {
         }
 
         contract.setStaff(staff);
-        // Both customer and staff sign together at the station counter upon vehicle pickup
-        contract.setRenterSignature(renterSignature.trim());
+        // Preserve customer's original handwritten image signature if already signed earlier
+        boolean existingIsImage = contract.getRenterSignature() != null
+                && contract.getRenterSignature().trim().startsWith("data:image/");
+        if (!existingIsImage) {
+            contract.setRenterSignature(renterSignature.trim());
+        }
         contract.setStaffSignature(staffSignature.trim());
         if (contractImage != null && !contractImage.trim().isEmpty()) {
             contract.setContractImage(contractImage.trim());
         }
-        if (renterIdCardImage != null && !renterIdCardImage.trim().isEmpty() && contract.getUser() != null) {
+        if (contract.getUser() != null) {
             User renter = contract.getUser();
-            renter.setPersonalIdImage(renterIdCardImage.trim());
-            userRepository.save(renter);
+            boolean renterModified = false;
+            if (renterIdCardImage != null && !renterIdCardImage.trim().isEmpty()) {
+                renter.setPersonalIdImage(renterIdCardImage.trim());
+                renterModified = true;
+            }
+            if (renterLicenseImage != null && !renterLicenseImage.trim().isEmpty()) {
+                renter.setLicenseImage(renterLicenseImage.trim());
+                renterModified = true;
+            }
+            if (renterModified) {
+                userRepository.save(renter);
+            }
         }
         contract.setSignedAt(LocalDateTime.now());
         contract.setStatus(ContractStatus.ACTIVE);

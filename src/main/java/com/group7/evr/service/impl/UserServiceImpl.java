@@ -3,14 +3,13 @@ package com.group7.evr.service.impl;
 import com.group7.evr.config.JwtTokenService;
 import com.group7.evr.dto.UserRegistrationRequest;
 import com.group7.evr.entity.AuditLog;
-import com.group7.evr.entity.CustomerRiskFlag;
 import com.group7.evr.entity.User;
 import com.group7.evr.enums.UserRole;
 import com.group7.evr.enums.UserStatus;
 import com.group7.evr.repository.AuditLogRepository;
-import com.group7.evr.repository.CustomerRiskFlagRepository;
 import com.group7.evr.repository.UserRepository;
 import com.group7.evr.service.EmailService;
+import com.group7.evr.service.GoogleTokenVerifier;
 import com.group7.evr.service.UserService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -26,40 +25,35 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.security.SecureRandom;
 import java.sql.Date;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class UserServiceImpl implements UserService {
-    private static final long MAX_UPLOAD_BYTES = 5L * 1024L * 1024L;
-    private static final long OTP_EXPIRY_MINUTES = 10L;
-    private static final java.security.SecureRandom SECURE_RANDOM = new java.security.SecureRandom();
-    private static final Set<String> ALLOWED_IMAGE_TYPES = Set.of("image/jpeg", "image/jpg", "image/png", "image/webp");
-    private static final Set<String> ALLOWED_IMAGE_EXTENSIONS = Set.of(".jpg", ".jpeg", ".png", ".webp");
-
     private final UserRepository userRepository;
     private final AuditLogRepository auditLogRepository;
-    private final CustomerRiskFlagRepository customerRiskFlagRepository;
     private final EmailService emailService;
+    private final GoogleTokenVerifier googleTokenVerifier;
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenService jwtTokenService;
+
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+    private static final long OTP_EXPIRY_MINUTES = 10L;
 
     private final Path uploadDir = Paths.get("uploads");
 
     @Value("${app.auth.verification-url:http://localhost:8080/api/users/verify-email}")
-    private String verificationEndpoint = "http://localhost:8080/api/users/verify-email";
+    private String verificationEndpoint;
 
     @Value("${spring.mail.username:}")
     private String mailUsername;
@@ -67,47 +61,50 @@ public class UserServiceImpl implements UserService {
     @Value("${spring.mail.password:}")
     private String mailPassword;
 
-    @Value("${app.auth.auto-activate-without-smtp:false}")
-    private boolean autoActivateWithoutSmtp = false;
+    @Value("${app.auth.expose-dev-otp:false}")
+    private boolean exposeDevOtp;
+
+    @Value("${app.auth.google.client-id:}")
+    private String googleClientId;
+
+    @Value("${app.auth.google.allow-dev-mock:false}")
+    private boolean allowGoogleDevMock;
+
+    private boolean isSmtpConfigured() {
+        return StringUtils.hasText(mailUsername) && StringUtils.hasText(mailPassword);
+    }
 
     @Override
     @Transactional
     public User register(UserRegistrationRequest request,
                          MultipartFile personalIdImage,
                          MultipartFile licenseImage) throws IOException {
-        String normalizedEmail = normalizeEmail(request.getEmail());
-        if (!StringUtils.hasText(normalizedEmail)) {
-            throw new IllegalArgumentException("Email là bắt buộc");
-        }
-        if (findUserByEmail(normalizedEmail) != null) {
-            throw new IllegalStateException("Email đã được đăng ký. Vui lòng sử dụng email khác.");
+        if (userRepository.findByEmail(request.getEmail()) != null) {
+            throw new RuntimeException("Email already exists");
         }
 
-        boolean smtpConfigured = StringUtils.hasText(mailUsername) && StringUtils.hasText(mailPassword);
+        boolean smtpConfigured = isSmtpConfigured();
+        boolean requireOtpVerification = smtpConfigured || exposeDevOtp;
 
         User user = new User();
         user.setRole(UserRole.CUSTOMER);
-        user.setName(request.getName() != null ? request.getName().trim() : null);
-        user.setEmail(normalizedEmail);
-        user.setPhone(request.getPhone() != null ? request.getPhone().trim() : null);
-        user.setAddress(request.getAddress() != null ? request.getAddress().trim() : null);
+        user.setName(request.getName());
+        user.setEmail(request.getEmail());
+        user.setPhone(request.getPhone());
+        user.setAddress(request.getAddress());
         user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
-        if (smtpConfigured) {
+        if (requireOtpVerification) {
+            String otpCode = generateOtpCode();
             user.setStatus(UserStatus.PENDING_VERIFICATION);
             user.setEmailVerified(Boolean.FALSE);
-            user.setVerificationToken(generateOtpCode());
+            user.setVerificationToken(otpCode);
             user.setVerificationTokenExpiry(LocalDateTime.now().plus(OTP_EXPIRY_MINUTES, ChronoUnit.MINUTES));
-        } else if (autoActivateWithoutSmtp) {
+        } else {
             user.setStatus(UserStatus.ACTIVE);
             user.setEmailVerified(Boolean.TRUE);
             user.setVerifiedAt(LocalDateTime.now());
             user.setVerificationToken(null);
             user.setVerificationTokenExpiry(null);
-        } else {
-            user.setStatus(UserStatus.PENDING_VERIFICATION);
-            user.setEmailVerified(Boolean.FALSE);
-            user.setVerificationToken(UUID.randomUUID().toString());
-            user.setVerificationTokenExpiry(LocalDateTime.now().plus(24, ChronoUnit.HOURS));
         }
         if (request.getDateOfBirth() != null) {
             user.setDateOfBirth(Date.valueOf(request.getDateOfBirth()));
@@ -125,13 +122,20 @@ public class UserServiceImpl implements UserService {
         User savedUser = userRepository.save(user);
         logAudit(savedUser, "Registered user " + savedUser.getUserId());
 
+        String devOtpToReturn = null;
         if (smtpConfigured) {
             emailService.sendRegistrationConfirmation(savedUser, savedUser.getVerificationToken());
-        } else if (!autoActivateWithoutSmtp) {
-            String verificationLink = buildVerificationLink(savedUser.getVerificationToken());
-            emailService.sendRegistrationConfirmation(savedUser, verificationLink);
+        } else if (exposeDevOtp) {
+            devOtpToReturn = savedUser.getVerificationToken();
+            log.info("[DEV OTP] SMTP (.env) not configured. Registration OTP for {} is: {}",
+                    savedUser.getEmail(), devOtpToReturn);
+        } else {
+            log.info("SMTP credentials not configured; auto-activated newly registered user {} ({})",
+                    savedUser.getUserId(), savedUser.getEmail());
         }
-        return sanitizeUserData(savedUser);
+        User sanitized = sanitizeUserData(savedUser);
+        sanitized.setDevOtp(devOtpToReturn);
+        return sanitized;
     }
 
     private String generateOtpCode() {
@@ -141,11 +145,10 @@ public class UserServiceImpl implements UserService {
     @Override
     @Transactional
     public User verifyOtp(String email, String otp) {
-        String normalizedEmail = normalizeEmail(email);
-        if (!StringUtils.hasText(normalizedEmail) || !StringUtils.hasText(otp)) {
+        if (!StringUtils.hasText(email) || !StringUtils.hasText(otp)) {
             throw new IllegalArgumentException("Vui lòng nhập đầy đủ email và mã OTP 6 chữ số");
         }
-        User user = findUserByEmail(normalizedEmail);
+        User user = userRepository.findByEmail(email.trim());
         if (user == null) {
             throw new IllegalArgumentException("Không tìm thấy tài khoản với email này");
         }
@@ -174,49 +177,35 @@ public class UserServiceImpl implements UserService {
 
     @Override
     @Transactional
-    public void resendOtp(String email) {
-        String normalizedEmail = normalizeEmail(email);
-        if (!StringUtils.hasText(normalizedEmail)) {
-            throw new IllegalArgumentException("Vui lòng nhập địa chỉ email.");
+    public String resendOtp(String email) {
+        if (!StringUtils.hasText(email)) {
+            throw new IllegalArgumentException("Vui lòng cung cấp email");
         }
-        User user = findUserByEmail(normalizedEmail);
+        User user = userRepository.findByEmail(email.trim());
         if (user == null) {
-            throw new IllegalArgumentException("Không tìm thấy tài khoản với email này.");
+            throw new IllegalArgumentException("Không tìm thấy tài khoản với email này");
         }
         if (Boolean.TRUE.equals(user.getEmailVerified()) && UserStatus.ACTIVE.equals(user.getStatus())) {
-            throw new IllegalStateException("Tài khoản đã được xác thực. Bạn có thể đăng nhập ngay.");
+            throw new IllegalStateException("Tài khoản này đã được xác thực rồi");
         }
         String newOtp = generateOtpCode();
         user.setVerificationToken(newOtp);
         user.setVerificationTokenExpiry(LocalDateTime.now().plus(OTP_EXPIRY_MINUTES, ChronoUnit.MINUTES));
         User saved = userRepository.save(user);
-        logAudit(saved, "Resent OTP verification code");
+
+        if (isSmtpConfigured()) {
+            emailService.sendRegistrationConfirmation(saved, newOtp);
+            logAudit(saved, "Resent registration OTP via email");
+            return null;
+        }
+        if (exposeDevOtp) {
+            log.info("[DEV OTP] SMTP (.env) not configured. Resent OTP for {} is: {}", saved.getEmail(), newOtp);
+            logAudit(saved, "Resent registration OTP (dev mode)");
+            return newOtp;
+        }
         emailService.sendRegistrationConfirmation(saved, newOtp);
-    }
-
-    @Override
-    @Transactional
-    public void resendVerificationEmail(String email) {
-        String normalizedEmail = normalizeEmail(email);
-        if (!StringUtils.hasText(normalizedEmail)) {
-            throw new IllegalArgumentException("Vui lòng nhập địa chỉ email.");
-        }
-        User user = findUserByEmail(normalizedEmail);
-        if (user == null) {
-            throw new IllegalArgumentException("Không tìm thấy tài khoản với email này.");
-        }
-        if (Boolean.TRUE.equals(user.getEmailVerified()) && UserStatus.ACTIVE.equals(user.getStatus())) {
-            throw new IllegalStateException("Tài khoản này đã được xác thực. Bạn có thể đăng nhập ngay.");
-        }
-        if (UserStatus.SUSPENDED.equals(user.getStatus()) || UserStatus.DELETED.equals(user.getStatus())) {
-            throw new IllegalStateException("Tài khoản hiện đang bị khóa hoặc đã bị xóa.");
-        }
-
-        user.setVerificationToken(UUID.randomUUID().toString());
-        user.setVerificationTokenExpiry(LocalDateTime.now().plus(24, ChronoUnit.HOURS));
-        User saved = userRepository.save(user);
-        logAudit(saved, "Resent verification email");
-        emailService.sendRegistrationConfirmation(saved, buildVerificationLink(saved.getVerificationToken()));
+        logAudit(saved, "Resent registration OTP");
+        return null;
     }
 
     @Override
@@ -242,7 +231,7 @@ public class UserServiceImpl implements UserService {
 
         User saved = userRepository.save(user);
         logAudit(saved, "User verified email");
-        return sanitizeUserData(saved);
+        return saved;
     }
 
     @Override
@@ -256,62 +245,25 @@ public class UserServiceImpl implements UserService {
         }
         user.setVerificationToken(null);
         user.setVerificationTokenExpiry(null);
-        User saved = userRepository.save(user);
-        logAudit(staff != null ? staff : saved, "Verified user " + userId);
-        return sanitizeUserData(saved);
+        logAudit(staff, "Verified user " + userId);
+        return userRepository.save(user);
     }
 
     private String saveFile(MultipartFile file) throws IOException {
-        if (file.getSize() > MAX_UPLOAD_BYTES) {
-            throw new IllegalArgumentException("Kích thước tệp tải lên không được vượt quá 5 MB.");
+        Files.createDirectories(uploadDir);
+        String originalName = StringUtils.cleanPath(Objects.requireNonNullElse(file.getOriginalFilename(), "document.jpg"));
+        String ext = "";
+        int dot = originalName.lastIndexOf('.');
+        if (dot >= 0 && dot < originalName.length() - 1) {
+            String candidate = originalName.substring(dot).toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9.]", "");
+            if (candidate.length() >= 2 && candidate.length() <= 6) {
+                ext = candidate;
+            }
         }
-
-        String contentType = file.getContentType();
-        if (contentType != null && !ALLOWED_IMAGE_TYPES.contains(contentType.toLowerCase(Locale.ROOT))) {
-            throw new IllegalArgumentException("Chỉ chấp nhận tệp ảnh định dạng JPG, PNG hoặc WEBP.");
-        }
-
-        String rawName = Objects.requireNonNullElse(file.getOriginalFilename(), "document.jpg");
-        String baseName = Paths.get(rawName).getFileName().toString();
-        String safeName = baseName.replaceAll("[^a-zA-Z0-9._-]", "_");
-        String lowerName = safeName.toLowerCase(Locale.ROOT);
-        boolean validExtension = ALLOWED_IMAGE_EXTENSIONS.stream().anyMatch(lowerName::endsWith);
-        if (!validExtension) {
-            throw new IllegalArgumentException("Phần mở rộng tệp phải là .jpg, .jpeg, .png hoặc .webp.");
-        }
-
-        Path baseDir = uploadDir.toAbsolutePath().normalize();
-        Files.createDirectories(baseDir);
-        String fileName = UUID.randomUUID() + "_" + safeName;
-        Path path = baseDir.resolve(fileName).normalize();
-        if (!path.startsWith(baseDir)) {
-            throw new SecurityException("Đường dẫn tệp không hợp lệ.");
-        }
+        String fileName = UUID.randomUUID() + (ext.isEmpty() ? ".jpg" : ext);
+        Path path = uploadDir.resolve(fileName);
         Files.write(path, file.getBytes());
         return "/uploads/" + fileName;
-    }
-
-    private String buildVerificationLink(String token) {
-        String endpoint = StringUtils.hasText(verificationEndpoint)
-                ? verificationEndpoint
-                : "http://localhost:8080/api/users/verify-email";
-        return UriComponentsBuilder
-                .fromUriString(endpoint)
-                .queryParam("token", token)
-                .build()
-                .toUriString();
-    }
-
-    private String normalizeEmail(String email) {
-        return email == null ? null : email.trim().toLowerCase(Locale.ROOT);
-    }
-
-    private User findUserByEmail(String normalizedEmail) {
-        if (!StringUtils.hasText(normalizedEmail)) {
-            return null;
-        }
-        User user = userRepository.findByEmailIgnoreCase(normalizedEmail);
-        return user != null ? user : userRepository.findByEmail(normalizedEmail);
     }
 
     @Override
@@ -330,12 +282,7 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public Map<String, Object> login(String email, String password) {
-        String normalizedEmail = normalizeEmail(email);
-        if (!StringUtils.hasText(normalizedEmail) || !StringUtils.hasText(password)) {
-            throw new IllegalArgumentException("Email và mật khẩu là bắt buộc");
-        }
-
-        User user = findUserByEmail(normalizedEmail);
+        User user = userRepository.findByEmail(email);
         if (user == null) {
             throw new RuntimeException("Invalid email or password");
         }
@@ -365,6 +312,113 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
+    public Map<String, Object> getGoogleAuthConfig() {
+        boolean googleConfigured = StringUtils.hasText(googleClientId);
+        boolean devMockEnabled = !googleConfigured && allowGoogleDevMock;
+        Map<String, Object> config = new HashMap<>();
+        config.put("enabled", googleConfigured);
+        config.put("clientId", googleConfigured ? googleClientId.trim() : "");
+        config.put("devMockEnabled", devMockEnabled);
+        return config;
+    }
+
+    @Override
+    @Transactional
+    public Map<String, Object> loginWithGoogle(String credential, String devEmail, String devName) {
+        boolean googleConfigured = StringUtils.hasText(googleClientId);
+        String email;
+        String displayName;
+
+        if (googleConfigured) {
+            GoogleTokenVerifier.GoogleProfile profile = googleTokenVerifier.verifyIdToken(credential, googleClientId.trim());
+            email = profile.email();
+            displayName = profile.name();
+        } else if (allowGoogleDevMock && StringUtils.hasText(devEmail)) {
+            email = devEmail.trim().toLowerCase(java.util.Locale.ROOT);
+            if (!email.contains("@") || email.startsWith("@") || email.endsWith("@")) {
+                throw new IllegalArgumentException("Địa chỉ email Google không hợp lệ.");
+            }
+            displayName = StringUtils.hasText(devName)
+                    ? devName.trim()
+                    : email.substring(0, email.indexOf('@'));
+            log.info("[DEV GOOGLE AUTH] Simulating Google Sign-In for {} ({})", displayName, email);
+        } else if (!googleConfigured && !allowGoogleDevMock) {
+            throw new IllegalStateException("Đăng nhập bằng Google chưa được cấu hình (thiếu GOOGLE_CLIENT_ID trong EVR/.env).");
+        } else {
+            throw new IllegalArgumentException("Vui lòng chọn tài khoản Google để tiếp tục.");
+        }
+
+        User user = userRepository.findByEmail(email);
+        boolean isNewUser = false;
+
+        if (user == null) {
+            isNewUser = true;
+            user = new User();
+            user.setRole(UserRole.CUSTOMER);
+            user.setName(displayName);
+            user.setEmail(email);
+            user.setPasswordHash(passwordEncoder.encode(UUID.randomUUID().toString()));
+            user.setStatus(UserStatus.ACTIVE);
+            user.setEmailVerified(Boolean.TRUE);
+            user.setVerifiedAt(LocalDateTime.now());
+            user = userRepository.save(user);
+            logAudit(user, "Registered user via Google Sign-In");
+        } else {
+            if (UserStatus.SUSPENDED.equals(user.getStatus()) || UserStatus.DELETED.equals(user.getStatus())) {
+                throw new IllegalStateException("Tài khoản của bạn đã bị khóa hoặc vô hiệu hóa.");
+            }
+            boolean dirty = false;
+            if (!Boolean.TRUE.equals(user.getEmailVerified()) || UserStatus.PENDING_VERIFICATION.equals(user.getStatus())) {
+                user.setEmailVerified(Boolean.TRUE);
+                user.setVerifiedAt(LocalDateTime.now());
+                user.setVerificationToken(null);
+                user.setVerificationTokenExpiry(null);
+                user.setStatus(UserStatus.ACTIVE);
+                dirty = true;
+            }
+            if (!StringUtils.hasText(user.getName()) && StringUtils.hasText(displayName)) {
+                user.setName(displayName);
+                dirty = true;
+            }
+            if (dirty) {
+                user = userRepository.save(user);
+            }
+        }
+
+        String token = jwtTokenService.generateToken(user);
+        Map<String, Object> response = new HashMap<>();
+        response.put("token", token);
+        response.put("user", sanitizeUserData(user));
+        response.put("isNewUser", isNewUser);
+        response.put("message", isNewUser
+                ? "Đăng ký và đăng nhập bằng Google thành công!"
+                : "Đăng nhập bằng Google thành công!");
+
+        logAudit(user, "User logged in via Google");
+        return response;
+    }
+
+    private static final int MAX_DOCUMENT_IMAGE_LENGTH = 2_000_000;
+
+    private void validateDocumentImage(String value, String fieldLabel) {
+        if (!StringUtils.hasText(value)) return;
+        String trimmed = value.trim();
+        if (trimmed.length() > MAX_DOCUMENT_IMAGE_LENGTH) {
+            throw new IllegalArgumentException(fieldLabel + " vượt quá dung lượng tối đa cho phép");
+        }
+        if (trimmed.startsWith("data:")) {
+            if (!trimmed.startsWith("data:image/png;base64,")
+                    && !trimmed.startsWith("data:image/jpeg;base64,")
+                    && !trimmed.startsWith("data:image/jpg;base64,")
+                    && !trimmed.startsWith("data:image/webp;base64,")) {
+                throw new IllegalArgumentException(fieldLabel + " chỉ hỗ trợ ảnh PNG, JPG hoặc WEBP");
+            }
+        } else if (trimmed.length() > 500) {
+            throw new IllegalArgumentException(fieldLabel + " không hợp lệ");
+        }
+    }
+
+    @Override
     public User updateUser(Integer userId, User userUpdates) {
         User existingUser = userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("User not found"));
@@ -374,27 +428,42 @@ public class UserServiceImpl implements UserService {
             return updateStaff(userId, userUpdates);
         }
         
-        // Update allowed profile fields only (status/role changes require dedicated admin endpoints)
+        // Update allowed fields only for non-staff users
         if (userUpdates.getName() != null) {
-            existingUser.setName(userUpdates.getName().trim());
+            existingUser.setName(userUpdates.getName());
         }
         if (userUpdates.getPhone() != null) {
-            existingUser.setPhone(userUpdates.getPhone().trim());
+            existingUser.setPhone(userUpdates.getPhone());
         }
         if (userUpdates.getAddress() != null) {
-            existingUser.setAddress(userUpdates.getAddress().trim());
+            existingUser.setAddress(userUpdates.getAddress());
         }
         if (userUpdates.getEmail() != null) {
-            String normalizedEmail = normalizeEmail(userUpdates.getEmail());
-            if (StringUtils.hasText(normalizedEmail)
-                    && !normalizedEmail.equalsIgnoreCase(existingUser.getEmail())
-                    && userRepository.existsByEmailIgnoreCaseAndUserIdNot(normalizedEmail, userId)) {
-                throw new IllegalStateException("Email đã được sử dụng bởi tài khoản khác.");
-            }
-            existingUser.setEmail(normalizedEmail);
+            existingUser.setEmail(userUpdates.getEmail());
         }
         if (userUpdates.getDateOfBirth() != null) {
             existingUser.setDateOfBirth(userUpdates.getDateOfBirth());
+        }
+        if (userUpdates.getPersonalIdImage() != null) {
+            String idImg = userUpdates.getPersonalIdImage().trim();
+            if (idImg.isEmpty()) {
+                existingUser.setPersonalIdImage(null);
+            } else {
+                validateDocumentImage(idImg, "Ảnh CCCD/CMND");
+                existingUser.setPersonalIdImage(idImg);
+            }
+        }
+        if (userUpdates.getLicenseImage() != null) {
+            String licImg = userUpdates.getLicenseImage().trim();
+            if (licImg.isEmpty()) {
+                existingUser.setLicenseImage(null);
+            } else {
+                validateDocumentImage(licImg, "Ảnh Giấy phép lái xe");
+                existingUser.setLicenseImage(licImg);
+            }
+        }
+        if (userUpdates.getStatus() != null) {
+            existingUser.setStatus(userUpdates.getStatus());
         }
         
         User updatedUser = userRepository.save(existingUser);
@@ -419,9 +488,6 @@ public class UserServiceImpl implements UserService {
         if (newPassword.length() < 6) {
             throw new RuntimeException("New password must be at least 6 characters");
         }
-        if (passwordEncoder.matches(newPassword, user.getPasswordHash())) {
-            throw new IllegalArgumentException("Mật khẩu mới không được trùng với mật khẩu hiện tại");
-        }
 
         user.setPasswordHash(passwordEncoder.encode(newPassword));
         userRepository.save(user);
@@ -444,7 +510,7 @@ public class UserServiceImpl implements UserService {
         sanitized.setEmailVerified(user.getEmailVerified());
         sanitized.setVerifiedAt(user.getVerifiedAt());
         sanitized.setStation(user.getStation());
-        // Don't include password hash or verification tokens
+        // Don't include password hash, personal documents, etc.
         return sanitized;
     }
 
@@ -483,20 +549,13 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public List<User> getRiskUsers() {
-        List<CustomerRiskFlag> flags = customerRiskFlagRepository != null
-                ? customerRiskFlagRepository.findAll()
-                : java.util.Collections.emptyList();
-        Set<Integer> flaggedCustomerIds = flags == null
-                ? java.util.Collections.emptySet()
-                : flags.stream()
-                        .map(flag -> flag.getCustomer() != null ? flag.getCustomer().getUserId() : null)
-                        .filter(Objects::nonNull)
-                        .collect(Collectors.toSet());
-
         return userRepository.findAll().stream()
                 .filter(user -> UserRole.CUSTOMER.equals(user.getRole()))
-                .filter(user -> flaggedCustomerIds.contains(user.getUserId())
-                        || UserStatus.SUSPENDED.equals(user.getStatus()))
+                .filter(user -> {
+                    // Check if user has risk flags (would need to implement risk flag checking)
+                    // For now, return users with status != "Active"
+                    return !UserStatus.ACTIVE.equals(user.getStatus());
+                })
                 .toList();
     }
 
@@ -535,16 +594,10 @@ public class UserServiceImpl implements UserService {
         if (staff.getName() == null || staff.getName().trim().isEmpty()) {
             throw new RuntimeException("Staff name is required");
         }
-        String normalizedEmail = normalizeEmail(staff.getEmail());
-        if (!StringUtils.hasText(normalizedEmail)) {
+        if (staff.getEmail() == null || staff.getEmail().trim().isEmpty()) {
             throw new RuntimeException("Staff email is required");
         }
-        if (findUserByEmail(normalizedEmail) != null) {
-            throw new IllegalStateException("Email nhân viên đã tồn tại trong hệ thống.");
-        }
-
-        staff.setName(staff.getName().trim());
-        staff.setEmail(normalizedEmail);
+        
         // Set staff-specific defaults
         staff.setRole(UserRole.STAFF);
         staff.setStatus(UserStatus.ACTIVE);

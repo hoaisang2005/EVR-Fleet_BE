@@ -6,6 +6,7 @@ import com.group7.evr.entity.VehicleConditionReport;
 import com.group7.evr.service.ContractService;
 import com.group7.evr.service.StationStaffService;
 import com.group7.evr.service.UserService;
+import com.group7.evr.service.VehicleLifecycleService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -29,6 +30,7 @@ public class ContractController {
     private final ContractService contractService;
     private final StationStaffService stationStaffService;
     private final UserService userService;
+    private final VehicleLifecycleService vehicleLifecycleService;
 
     private void assertContractAccess(HttpServletRequest request, Contract contract) {
         if (request == null || contract == null) return;
@@ -67,6 +69,13 @@ public class ContractController {
             assertContractAccess(request, contract);
         }
         return ResponseEntity.ok(details);
+    }
+
+    @GetMapping("/contracts/{id}/lifecycle")
+    public ResponseEntity<Map<String, Object>> getContractLifecycle(@PathVariable Integer id, HttpServletRequest request) {
+        Contract contract = contractService.getContractById(id);
+        assertContractAccess(request, contract);
+        return ResponseEntity.ok(vehicleLifecycleService.getContractLifecycleForViewer(id));
     }
 
     @GetMapping("/contracts/vehicle/{vehicleId}/booked-slots")

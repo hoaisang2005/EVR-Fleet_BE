@@ -37,7 +37,8 @@ public class BookingServiceImpl implements BookingService {
     private static final long CANCEL_DEADLINE_MINUTES = 30L;
     private static final DateTimeFormatter SLOT_FORMATTER = DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy");
     private static final Set<BookingStatus> OVERLAP_STATUSES =
-            Set.of(BookingStatus.PENDING, BookingStatus.CONFIRMED, BookingStatus.CHARGING);
+            Set.of(BookingStatus.PENDING, BookingStatus.PENDING_PAYMENT, BookingStatus.CONFIRMED,
+                    BookingStatus.CHECKED_IN, BookingStatus.CHARGING, BookingStatus.IN_PROGRESS);
 
     private final BookingRepository bookingRepository;
     private final ChargingPortRepository chargingPortRepository;

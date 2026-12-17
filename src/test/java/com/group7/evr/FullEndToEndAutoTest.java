@@ -54,6 +54,8 @@ class FullEndToEndAutoTest {
     @Autowired private PaymentRepository paymentRepository;
     @Autowired private FeedbackRepository feedbackRepository;
     @Autowired private VehicleConditionReportRepository reportRepository;
+    @Autowired private VehicleDamageRepository vehicleDamageRepository;
+    @Autowired private VehicleCleaningLogRepository cleaningLogRepository;
     @Autowired private MaintenanceRepository maintenanceRepository;
     @Autowired private CustomerRiskFlagRepository customerRiskFlagRepository;
     @Autowired private StaffScheduleRepository staffScheduleRepository;
@@ -77,6 +79,8 @@ class FullEndToEndAutoTest {
         // Clean in FK-safe order
         paymentRepository.deleteAll();
         feedbackRepository.deleteAll();
+        vehicleDamageRepository.deleteAll();
+        cleaningLogRepository.deleteAll();
         reportRepository.deleteAll();
         maintenanceRepository.deleteAll();
         bookingRepository.deleteAll();

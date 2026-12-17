@@ -23,7 +23,13 @@ public interface VehicleRepository extends JpaRepository<Vehicle, Integer> {
     @Query("""
         SELECT v FROM Vehicle v
         WHERE v.station.stationId = :stationId
-          AND v.status <> :excludedStatus
+          AND v.status NOT IN :excludedStatuses
+          AND NOT EXISTS (
+              SELECT d FROM VehicleDamage d
+              WHERE d.vehicle.vehicleId = v.vehicleId
+                AND d.status <> com.group7.evr.enums.DamageStatus.RESOLVED
+                AND d.affectsSafety = true
+          )
           AND NOT EXISTS (
               SELECT c FROM Contract c
               WHERE c.vehicle.vehicleId = v.vehicleId
@@ -36,7 +42,7 @@ public interface VehicleRepository extends JpaRepository<Vehicle, Integer> {
             @Param("stationId") Integer stationId,
             @Param("startTime") LocalDateTime startTime,
             @Param("endTime") LocalDateTime endTime,
-            @Param("excludedStatus") VehicleStatus excludedStatus,
+            @Param("excludedStatuses") Collection<VehicleStatus> excludedStatuses,
             @Param("activeStatuses") Collection<ContractStatus> activeStatuses
     );
 }

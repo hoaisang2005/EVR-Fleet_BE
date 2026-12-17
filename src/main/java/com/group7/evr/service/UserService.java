@@ -15,17 +15,19 @@ public interface UserService {
 
     User verifyEmailToken(String token);
 
-    void resendVerificationEmail(String email);
-
     User verifyOtp(String email, String otp);
 
-    void resendOtp(String email);
+    String resendOtp(String email);
 
     User verifyUser(Integer userId, User staff);
 
     User getUserById(Integer userId);
 
     Map<String, Object> login(String email, String password);
+
+    Map<String, Object> getGoogleAuthConfig();
+
+    Map<String, Object> loginWithGoogle(String credential, String devEmail, String devName);
 
     User updateUser(Integer userId, User userUpdates);
 

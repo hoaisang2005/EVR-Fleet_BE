@@ -79,30 +79,14 @@ public class JwtTokenService {
         }
 
         try {
-            byte[] headerBytes = Base64.getUrlDecoder().decode(parts[0]);
-            Map<String, Object> header = objectMapper.readValue(headerBytes, new TypeReference<>() {});
-            Object algObj = header.get("alg");
-            if (!"HS256".equals(algObj != null ? algObj.toString() : null)) {
-                throw new IllegalArgumentException("Unsupported JWT algorithm");
-            }
-
             byte[] payloadBytes = Base64.getUrlDecoder().decode(parts[1]);
             Map<String, Object> claims = objectMapper.readValue(payloadBytes, new TypeReference<>() {});
-            Object subObj = claims.get("sub");
-            if (subObj == null || subObj.toString().isBlank()) {
-                throw new IllegalArgumentException("JWT token missing subject");
-            }
-            Object roleObj = claims.get("role");
-            if (roleObj == null || roleObj.toString().isBlank()) {
-                throw new IllegalArgumentException("JWT token missing role");
-            }
             Object expObj = claims.get("exp");
-            if (!(expObj instanceof Number expNum)) {
-                throw new IllegalArgumentException("JWT token missing expiration");
-            }
-            long nowSeconds = System.currentTimeMillis() / 1000L;
-            if (nowSeconds >= expNum.longValue()) {
-                throw new IllegalArgumentException("JWT token has expired");
+            if (expObj instanceof Number expNum) {
+                long nowSeconds = System.currentTimeMillis() / 1000L;
+                if (nowSeconds >= expNum.longValue()) {
+                    throw new IllegalArgumentException("JWT token has expired");
+                }
             }
             return claims;
         } catch (IllegalArgumentException ex) {

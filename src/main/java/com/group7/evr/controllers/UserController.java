@@ -3,7 +3,6 @@ package com.group7.evr.controllers;
 import com.group7.evr.dto.UserRegistrationRequest;
 import com.group7.evr.entity.User;
 import com.group7.evr.service.UserService;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -41,88 +40,40 @@ public class UserController {
         return ResponseEntity.ok(userService.login(email, password));
     }
 
-    @PostMapping("/users/resend-verification")
-    public ResponseEntity<Map<String, String>> resendVerification(@RequestBody Map<String, String> payload) {
-        userService.resendVerificationEmail(payload.get("email"));
-        return ResponseEntity.ok(Map.of("message", "Email xác thực mới đã được gửi. Vui lòng kiểm tra hộp thư của bạn."));
+    @GetMapping("/users/google-config")
+    public ResponseEntity<Map<String, Object>> getGoogleConfig() {
+        return ResponseEntity.ok(userService.getGoogleAuthConfig());
     }
 
-    @PostMapping("/users/verify-otp")
-    public ResponseEntity<Map<String, Object>> verifyOtp(@RequestBody Map<String, String> payload) {
-        User verifiedUser = userService.verifyOtp(payload.get("email"), payload.get("otp"));
-        return ResponseEntity.ok(Map.of(
-                "message", "Xác thực tài khoản thành công! Bạn có thể đăng nhập ngay.",
-                "user", verifiedUser
+    @PostMapping("/users/google-login")
+    public ResponseEntity<Map<String, Object>> googleLogin(@RequestBody Map<String, String> payload) {
+        return ResponseEntity.ok(userService.loginWithGoogle(
+                payload.get("credential"),
+                payload.get("devEmail"),
+                payload.get("devName")
         ));
     }
 
-    @PostMapping("/users/resend-otp")
-    public ResponseEntity<Map<String, String>> resendOtp(@RequestBody Map<String, String> payload) {
-        userService.resendOtp(payload.get("email"));
-        return ResponseEntity.ok(Map.of("message", "Mã OTP mới đã được gửi đến email của bạn."));
-    }
-
-    @GetMapping("/users/me")
-    public ResponseEntity<User> getCurrentUser(HttpServletRequest request) {
-        Object authId = request.getAttribute("authenticatedUserId");
-        if (authId == null) {
-            throw new SecurityException("Phiên đăng nhập không hợp lệ.");
-        }
-        return ResponseEntity.ok(userService.getUserById(Integer.valueOf(authId.toString())));
-    }
-
     @GetMapping("/users/{id}")
-    public ResponseEntity<User> getUserById(@PathVariable Integer id, HttpServletRequest request) {
-        assertSelfOrAdmin(request, id, true);
+    public ResponseEntity<User> getUserById(@PathVariable Integer id) {
         return ResponseEntity.ok(userService.getUserById(id));
     }
 
     @PutMapping("/users/{id}")
-    public ResponseEntity<User> updateUser(@PathVariable Integer id,
-                                           @RequestBody User userUpdates,
-                                           HttpServletRequest request) {
-        assertSelfOrAdmin(request, id, false);
+    public ResponseEntity<User> updateUser(@PathVariable Integer id, @RequestBody User userUpdates) {
         return ResponseEntity.ok(userService.updateUser(id, userUpdates));
     }
 
     @PutMapping("/users/{id}/password")
     public ResponseEntity<Map<String, String>> changePassword(@PathVariable Integer id,
-                                                              @RequestBody Map<String, String> payload,
-                                                              HttpServletRequest request) {
-        assertSelfOrAdmin(request, id, false);
+                                                              @RequestBody Map<String, String> payload) {
         userService.changePassword(id, payload.get("currentPassword"), payload.get("newPassword"));
         return ResponseEntity.ok(Map.of("message", "Password updated successfully"));
     }
 
     @PutMapping("/users/{id}/verify")
-    public ResponseEntity<User> verify(@PathVariable Integer id,
-                                       @RequestBody(required = false) User staff,
-                                       HttpServletRequest request) {
-        User actor = staff;
-        Object authId = request.getAttribute("authenticatedUserId");
-        if (authId != null) {
-            actor = userService.getUserById(Integer.valueOf(authId.toString()));
-        }
-        return ResponseEntity.ok(userService.verifyUser(id, actor));
-    }
-
-    private void assertSelfOrAdmin(HttpServletRequest request, Integer targetUserId, boolean allowStaffRead) {
-        Object authId = request.getAttribute("authenticatedUserId");
-        if (authId == null) {
-            return;
-        }
-        String role = request.getAttribute("authenticatedUserRole") != null
-                ? request.getAttribute("authenticatedUserRole").toString()
-                : "";
-        if ("ADMIN".equalsIgnoreCase(role)) {
-            return;
-        }
-        if (allowStaffRead && "STAFF".equalsIgnoreCase(role)) {
-            return;
-        }
-        if (!String.valueOf(targetUserId).equals(String.valueOf(authId))) {
-            throw new SecurityException("Bạn không có quyền truy cập hoặc chỉnh sửa tài khoản người dùng khác.");
-        }
+    public ResponseEntity<User> verify(@PathVariable Integer id, @RequestBody User staff) { // Assume staff from auth
+        return ResponseEntity.ok(userService.verifyUser(id, staff));
     }
 
     // Admin: Customer management
@@ -146,6 +97,27 @@ public class UserController {
             @RequestParam String status,
             @RequestParam(required = false) String reason) {
         return ResponseEntity.ok(userService.updateUserStatus(id, status, reason));
+    }
+
+    @PostMapping("/users/verify-otp")
+    public ResponseEntity<Map<String, Object>> verifyOtp(@RequestBody Map<String, String> payload) {
+        User verifiedUser = userService.verifyOtp(payload.get("email"), payload.get("otp"));
+        return ResponseEntity.ok(Map.of(
+                "message", "Xác thực tài khoản thành công! Bạn có thể đăng nhập ngay.",
+                "user", verifiedUser
+        ));
+    }
+
+    @PostMapping("/users/resend-otp")
+    public ResponseEntity<Map<String, String>> resendOtp(@RequestBody Map<String, String> payload) {
+        String devOtp = userService.resendOtp(payload.get("email"));
+        if (devOtp != null) {
+            return ResponseEntity.ok(Map.of(
+                    "message", "Chế độ Dev (chưa cấu hình SMTP): Mã OTP mới đã được tạo và hiển thị bên dưới.",
+                    "devOtp", devOtp
+            ));
+        }
+        return ResponseEntity.ok(Map.of("message", "Mã OTP mới đã được gửi đến email của bạn."));
     }
 
     @GetMapping("/users/verify-email")

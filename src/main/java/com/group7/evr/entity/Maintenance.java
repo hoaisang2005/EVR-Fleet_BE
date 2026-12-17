@@ -5,6 +5,7 @@ import com.group7.evr.enums.converter.MaintenanceStatusConverter;
 import jakarta.persistence.*;
 import lombok.Data;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Entity
@@ -36,6 +37,26 @@ public class Maintenance {
     private LocalDateTime scheduledAt;
     private LocalDateTime closedAt;
 
-    @Column(columnDefinition = "NVARCHAR(255)")
+    @Column(columnDefinition = "NVARCHAR(MAX)")
     private String remarks;
+
+    @Column(columnDefinition = "NVARCHAR(100)")
+    private String maintenanceType;
+
+    @Column(columnDefinition = "NVARCHAR(255)")
+    private String vendorName;
+
+    private BigDecimal cost;
+
+    private BigDecimal mileageAtMaintenance;
+
+    @Column(columnDefinition = "NVARCHAR(MAX)")
+    private String photos;
+
+    @Column(columnDefinition = "NVARCHAR(MAX)")
+    private String videos;
+
+    @ManyToOne
+    @JoinColumn(name = "UpdatedByID")
+    private User updatedBy;
 }
