@@ -22,6 +22,9 @@ public interface StationStaffService {
     Contract signContract(Integer staffId, Integer contractId, String renterSignature, String staffSignature,
                           String contractImage, String renterIdCardImage);
 
+    Contract signContract(Integer staffId, Integer contractId, String renterSignature, String staffSignature,
+                          String contractImage, String renterIdCardImage, String renterLicenseImage);
+
     User verifyCustomer(Integer staffId, Integer userId);
 
     Vehicle updateVehicleStatus(Integer staffId, Integer vehicleId, BigDecimal batteryLevel, BigDecimal mileage, String status);

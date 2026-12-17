@@ -426,53 +426,6 @@ public class AdminServiceImpl implements AdminService {
         analysis.put("totalContracts", contracts.size());
         analysis.put("totalChargingBookings", chargingBookings.size());
         analysis.put("totalBookings", contracts.size() + chargingBookings.size());
-
-
-        // ===== Các trường mà FE (PeakHoursAnalysisPage) đang đọc =====
-        long totalHourly = hourlyDistribution.values().stream().mapToLong(Long::longValue).sum();
-
-        List<Map<String, Object>> hourlyBreakdown = new java.util.ArrayList<>();
-        hourlyDistribution.entrySet().stream()
-                .sorted(java.util.Comparator.comparingInt((Map.Entry<String, Long> e) -> Integer.parseInt(e.getKey())))
-                .forEach(e -> {
-                    int h = Integer.parseInt(e.getKey());
-                    Map<String, Object> row = new HashMap<>();
-                    row.put("timeRange", String.format("%02d:00 - %02d:00", h, (h + 1) % 24));
-                    row.put("bookings", e.getValue());
-                    row.put("percentage", totalHourly == 0 ? 0.0 : Math.round(e.getValue() * 1000.0 / totalHourly) / 10.0);
-                    hourlyBreakdown.add(row);
-                });
-
-        Map<java.time.DayOfWeek, Long> dailyDistribution = new java.util.EnumMap<>(java.time.DayOfWeek.class);
-        contracts.stream()
-                .filter(c -> c.getStartTime() != null)
-                .forEach(c -> dailyDistribution.merge(c.getStartTime().getDayOfWeek(), 1L, Long::sum));
-        chargingBookings.stream()
-                .filter(b -> b.getStartTime() != null)
-                .forEach(b -> dailyDistribution.merge(b.getStartTime().getDayOfWeek(), 1L, Long::sum));
-
-        String peakDays = dailyDistribution.entrySet().stream()
-                .max(Map.Entry.comparingByValue())
-                .map(e -> e.getKey().getDisplayName(java.time.format.TextStyle.FULL, new java.util.Locale("vi", "VN")))
-                .orElse(null);
-
-        String peakHourKey = findPeakHour(hourlyDistribution);
-        String peakHours = "N/A".equals(peakHourKey) ? null
-                : String.format("%02d:00 - %02d:00", Integer.parseInt(peakHourKey), (Integer.parseInt(peakHourKey) + 1) % 24);
-
-        List<String> recommendations = new java.util.ArrayList<>();
-        if (peakHours != null) {
-            recommendations.add("Bố trí nhân sự và xe sẵn sàng trước khung giờ " + peakHours + ".");
-        }
-        if (peakDays != null) {
-            recommendations.add("Ưu tiên điều phối đội xe vào " + peakDays + ".");
-        }
-
-        analysis.put("peakHours", peakHours);
-        analysis.put("peakDays", peakDays);
-        analysis.put("hourlyBreakdown", hourlyBreakdown);
-        analysis.put("recommendations", recommendations);
-        
         return analysis;
     }
 

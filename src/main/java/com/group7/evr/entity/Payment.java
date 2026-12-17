@@ -53,4 +53,16 @@ public class Payment {
 
     @Column(name = "TransactionRef", columnDefinition = "NVARCHAR(100)")
     private String transactionRef;
+
+    @Column(name = "Notes", columnDefinition = "NVARCHAR(500)")
+    private String notes;
+
+    @Column(name = "IsDemoTransaction")
+    private Boolean isDemoTransaction = Boolean.TRUE;
+
+    @Column(name = "CreatedByUserId")
+    private Integer createdByUserId;
+
+    @Column(name = "UpdatedAt")
+    private LocalDateTime updatedAt = LocalDateTime.now();
 }

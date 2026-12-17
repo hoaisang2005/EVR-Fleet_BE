@@ -3,11 +3,14 @@ package com.group7.evr.service.impl;
 import com.group7.evr.entity.*;
 import com.group7.evr.enums.*;
 import com.group7.evr.repository.*;
+import com.group7.evr.service.ChargingWorkflowService;
 import com.group7.evr.service.ContractService;
 import com.group7.evr.service.EmailService;
 import com.group7.evr.service.UserService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,8 +40,13 @@ public class ContractServiceImpl implements ContractService {
     private final VehicleRepository vehicleRepository;
     private final PaymentRepository paymentRepository;
     private final VehicleConditionReportRepository reportRepository;
+    private final VehicleDamageRepository vehicleDamageRepository;
     private final UserService userService;
     private final EmailService emailService;
+
+    @Autowired(required = false)
+    @Lazy
+    private ChargingWorkflowService chargingWorkflowService;
 
     private String buildConflictMessage(List<Contract> conflicts) {
         if (conflicts == null || conflicts.isEmpty()) {
@@ -141,8 +149,17 @@ public class ContractServiceImpl implements ContractService {
         }
         Station resolvedStation = vehicleStation != null ? vehicleStation : requestStation;
 
-        if (VehicleStatus.MAINTENANCE.equals(vehicle.getStatus())) {
-            throw new IllegalStateException("Xe hiện đang trong quá trình bảo trì");
+        if (vehicle.getStatus() != null && vehicle.getStatus().isBlockedFromBooking()) {
+            throw new IllegalStateException("Xe hiện không đủ điều kiện cho thuê (trạng thái: " + vehicle.getStatus().getValue() + ")");
+        }
+        if (vehicleDamageRepository != null) {
+            boolean hasUnsafeDamage = vehicleDamageRepository
+                    .findByVehicleVehicleIdAndStatusNotOrderByDetectedAtDesc(vehicle.getVehicleId(), DamageStatus.RESOLVED)
+                    .stream()
+                    .anyMatch(d -> Boolean.TRUE.equals(d.getAffectsSafety()));
+            if (hasUnsafeDamage) {
+                throw new IllegalStateException("Xe hiện có hư hỏng nghiêm trọng ảnh hưởng đến an toàn vận hành và đang tạm ngừng cho thuê");
+            }
         }
 
         List<Contract> conflicts = contractRepository.findConflictingContracts(
@@ -169,11 +186,15 @@ public class ContractServiceImpl implements ContractService {
         }
         contract.setStatus(ContractStatus.PENDING);
         contract.setCreatedAt(LocalDateTime.now());
-        // Contracts are signed at the station counter upon pickup — always initialize unsigned
-        contract.setRenterSignature(null);
-        contract.setStaffSignature(null);
-        contract.setContractImage(null);
-        contract.setSignedAt(null);
+        if (contract.getRenterSignature() != null && !contract.getRenterSignature().trim().isEmpty()) {
+            validateSignatureOrImage(contract.getRenterSignature(), "Chữ ký khách hàng");
+            contract.setRenterSignature(contract.getRenterSignature().trim());
+            contract.setSignedAt(LocalDateTime.now());
+        }
+        if (contract.getContractImage() != null && !contract.getContractImage().trim().isEmpty()) {
+            validateSignatureOrImage(contract.getContractImage(), "Ảnh hợp đồng");
+            contract.setContractImage(contract.getContractImage().trim());
+        }
 
         Contract saved = contractRepository.save(contract);
 
@@ -305,6 +326,15 @@ public class ContractServiceImpl implements ContractService {
             }
         }
 
+        // Auto-cancel any unused charging station registrations linked to this contract/vehicle upon return (Section IV.3 & XI)
+        if (chargingWorkflowService != null) {
+            try {
+                chargingWorkflowService.cancelUnusedRegistrationsForVehicleReturn(contract, staff != null ? staff : user);
+            } catch (Exception ex) {
+                log.warn("Could not auto-cancel charging registrations on return for contract {}: {}", contractId, ex.getMessage());
+            }
+        }
+
         userService.logAudit(user, "Returned vehicle & completed contract " + contractId
                 + (batteryLevel != null ? " (battery " + batteryLevel + "%)" : ""));
         return contractRepository.save(contract);
@@ -363,8 +393,8 @@ public class ContractServiceImpl implements ContractService {
             targetVehicle = vehicleRepository.findById(updates.getVehicle().getVehicleId())
                     .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy xe"));
         }
-        if (VehicleStatus.MAINTENANCE.equals(targetVehicle.getStatus())) {
-            throw new IllegalStateException("Xe hiện đang trong quá trình bảo trì");
+        if (targetVehicle.getStatus() != null && targetVehicle.getStatus().isBlockedFromBooking()) {
+            throw new IllegalStateException("Xe hiện không đủ điều kiện cho thuê (trạng thái: " + targetVehicle.getStatus().getValue() + ")");
         }
 
         List<Contract> conflicts = contractRepository.findConflictingContractsExcludingContract(

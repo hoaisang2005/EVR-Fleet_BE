@@ -1,7 +1,6 @@
 package com.group7.evr.entity;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.group7.evr.enums.UserRole;
 import com.group7.evr.enums.UserRoleDeserializer;
@@ -37,7 +36,6 @@ public class User {
     private String phone;
 
     @Column(name = "PasswordHash", columnDefinition = "NVARCHAR(255)")
-    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     private String passwordHash;
 
     @Column(name = "Address", columnDefinition = "NVARCHAR(255)")
@@ -69,16 +67,32 @@ public class User {
     private LocalDateTime verifiedAt;
 
     @Column(name = "VerificationToken", columnDefinition = "NVARCHAR(255)")
-    @JsonIgnore
     private String verificationToken;
 
     @Column(name = "VerificationTokenExpiry")
-    @JsonIgnore
     private LocalDateTime verificationTokenExpiry;
 
     // ⚠️ Đây là phần gây lỗi — phải map đúng tên foreign key trong bảng Users
     @ManyToOne
     @JoinColumn(name = "StationID") // CHÍNH XÁC tên cột trong bảng Users
     private Station station;
+
+    // Charging station booking violation & privilege control (never locks login account)
+    @Column(name = "ChargingViolationCount")
+    private Integer chargingViolationCount = 0;
+
+    @Column(name = "ChargingBookingRestricted")
+    private Boolean chargingBookingRestricted = Boolean.FALSE;
+
+    @Column(name = "ChargingRestrictionStatus", columnDefinition = "NVARCHAR(50)")
+    private String chargingRestrictionStatus = "NONE";
+
+    @Column(name = "ChargingRestrictionReason", columnDefinition = "NVARCHAR(500)")
+    private String chargingRestrictionReason;
+
+    // Populated only in dev mode when SMTP (.env) is not configured so local UI can display the 6-digit OTP
+    @Transient
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String devOtp;
 }
 

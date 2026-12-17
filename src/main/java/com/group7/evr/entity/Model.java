@@ -23,4 +23,16 @@ public class Model {
     private String features;
     @Column(columnDefinition = "NVARCHAR(255)")
     private String imageUrl;
+
+    @Column(name = "BatteryCapacityKwh", precision = 8, scale = 2)
+    private BigDecimal batteryCapacityKwh = new BigDecimal("60.00");
+
+    @Column(name = "SupportedConnectorTypes", columnDefinition = "NVARCHAR(100)")
+    private String supportedConnectorTypes = "TYPE_2,CCS2";
+
+    @Column(name = "MaxAcPowerKw", precision = 6, scale = 2)
+    private BigDecimal maxAcPowerKw = new BigDecimal("11.00");
+
+    @Column(name = "MaxDcPowerKw", precision = 6, scale = 2)
+    private BigDecimal maxDcPowerKw = new BigDecimal("60.00");
 }

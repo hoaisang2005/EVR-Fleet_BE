@@ -9,4 +9,5 @@ import java.util.List;
 @Repository
 public interface VehicleConditionReportRepository extends JpaRepository<VehicleConditionReport, Integer> {
     List<VehicleConditionReport> findByContractContractIdOrderByReportTimeAsc(Integer contractId);
+    List<VehicleConditionReport> findByVehicleVehicleIdOrderByReportTimeDesc(Integer vehicleId);
 }

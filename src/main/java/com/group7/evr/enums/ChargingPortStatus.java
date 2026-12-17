@@ -5,6 +5,8 @@ public enum ChargingPortStatus {
     RESERVED("Reserved"),
     OCCUPIED("Occupied"),
     MAINTENANCE("Maintenance"),
+    REPAIRING("Repairing"),
+    SUSPENDED("Suspended"),
     OFFLINE("Offline");
 
     private final String value;

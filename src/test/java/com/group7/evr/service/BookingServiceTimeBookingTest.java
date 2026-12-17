@@ -42,12 +42,15 @@ class BookingServiceTimeBookingTest {
     @Mock private VehicleRepository vehicleRepository;
     @Mock private PaymentRepository paymentRepository;
     @Mock private VehicleConditionReportRepository reportRepository;
+    @Mock private VehicleDamageRepository vehicleDamageRepository;
+    @Mock private VehicleCleaningLogRepository cleaningLogRepository;
     @Mock private UserService userService;
     @Mock private EmailService emailService;
     @Mock private UserRepository userRepository;
     @Mock private IssueReportRepository issueReportRepository;
     @Mock private ModelRepository modelRepository;
     @Mock private StationRepository stationRepository;
+    @Mock private MaintenanceRepository maintenanceRepository;
     @Mock private StationService stationService;
 
     private ContractServiceImpl contractService;
@@ -61,6 +64,7 @@ class BookingServiceTimeBookingTest {
                 vehicleRepository,
                 paymentRepository,
                 reportRepository,
+                vehicleDamageRepository,
                 userService,
                 emailService
         );
@@ -70,6 +74,10 @@ class BookingServiceTimeBookingTest {
                 issueReportRepository,
                 modelRepository,
                 stationRepository,
+                reportRepository,
+                maintenanceRepository,
+                vehicleDamageRepository,
+                cleaningLogRepository,
                 userService,
                 stationService,
                 emailService
@@ -257,7 +265,7 @@ class BookingServiceTimeBookingTest {
                 eq(1),
                 eq(start.minusMinutes(BUFFER_MINUTES)),
                 eq(end.plusMinutes(BUFFER_MINUTES)),
-                eq(VehicleStatus.MAINTENANCE),
+                anyCollection(),
                 anyCollection()))
                 .thenReturn(List.of(v));
 

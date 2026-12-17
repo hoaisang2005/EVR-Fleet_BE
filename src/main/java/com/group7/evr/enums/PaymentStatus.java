@@ -5,7 +5,10 @@ public enum PaymentStatus {
     SUCCESS("Success"),
     FAILED("Failed"),
     HELD("Held"),
+    PARTIALLY_REFUNDED("Partially Refunded"),
     REFUNDED("Refunded"),
+    PARTIALLY_DEDUCTED("Partially Deducted"),
+    FULLY_DEDUCTED("Fully Deducted"),
     FORFEITED("Forfeited");
 
     private final String value;

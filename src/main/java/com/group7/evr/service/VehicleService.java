@@ -16,6 +16,8 @@ public interface VehicleService {
 
     Vehicle getVehicleById(Integer id);
 
+    Map<String, Object> getVehicleConditionSummary(Integer vehicleId);
+
     List<Vehicle> findVehicles(Integer modelId, BigDecimal minBattery);
 
     Map<String, Object> reportVehicleIssue(Integer vehicleId, Integer userId, String issueCategory,

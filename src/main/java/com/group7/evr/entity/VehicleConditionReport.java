@@ -25,10 +25,31 @@ public class VehicleConditionReport {
     private User staff;
     private LocalDateTime reportTime = LocalDateTime.now();
     private BigDecimal battery;
-    @Column(columnDefinition = "NVARCHAR(255)")
+    private BigDecimal mileage;
+
+    @Column(columnDefinition = "NVARCHAR(MAX)")
+    private String exteriorNotes;
+
+    @Column(columnDefinition = "NVARCHAR(MAX)")
+    private String interiorNotes;
+
+    @Column(columnDefinition = "NVARCHAR(MAX)")
+    private String criticalPartsNotes;
+
+    @Column(columnDefinition = "NVARCHAR(MAX)")
     private String damageDescription;
-    @Column(columnDefinition = "NVARCHAR(255)")
-    private String photos; // JSON array of photo URLs
+
+    @Column(columnDefinition = "NVARCHAR(MAX)")
+    private String photos; // JSON array or comma-separated photo URLs
+
+    @Column(columnDefinition = "NVARCHAR(MAX)")
+    private String videos; // JSON array of video URLs
+
+    @Column(columnDefinition = "NVARCHAR(MAX)")
+    private String existingDamageSnapshot; // JSON array of pre-existing damage codes/IDs at report time
+
+    @Column(columnDefinition = "NVARCHAR(50)")
+    private String evidenceStatus = "CONFIRMED"; // CONFIRMED | PENDING_VERIFICATION
     
     @Enumerated(EnumType.STRING)
     @Column(name = "ReportType")

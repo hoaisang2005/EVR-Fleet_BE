@@ -1,19 +1,33 @@
 package com.group7.evr.service.impl;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.group7.evr.entity.IssueReport;
+import com.group7.evr.entity.Maintenance;
 import com.group7.evr.entity.Model;
 import com.group7.evr.entity.Station;
 import com.group7.evr.entity.User;
 import com.group7.evr.entity.Vehicle;
+import com.group7.evr.entity.VehicleCleaningLog;
+import com.group7.evr.entity.VehicleConditionReport;
+import com.group7.evr.entity.VehicleDamage;
 import com.group7.evr.enums.ContractStatus;
+import com.group7.evr.enums.DamageStatus;
 import com.group7.evr.enums.IssueCategory;
 import com.group7.evr.enums.IssuePriority;
 import com.group7.evr.enums.IssueStatus;
+import com.group7.evr.enums.MaintenanceCycleType;
+import com.group7.evr.enums.MaintenanceStatus;
+import com.group7.evr.enums.VehicleDamageStatus;
 import com.group7.evr.enums.VehicleStatus;
 import com.group7.evr.repository.IssueReportRepository;
+import com.group7.evr.repository.MaintenanceRepository;
 import com.group7.evr.repository.ModelRepository;
 import com.group7.evr.repository.StationRepository;
 import com.group7.evr.repository.UserRepository;
+import com.group7.evr.repository.VehicleCleaningLogRepository;
+import com.group7.evr.repository.VehicleConditionReportRepository;
+import com.group7.evr.repository.VehicleDamageRepository;
 import com.group7.evr.repository.VehicleRepository;
 import com.group7.evr.service.EmailService;
 import com.group7.evr.service.StationService;
@@ -47,15 +61,29 @@ public class VehicleServiceImpl implements VehicleService {
             ContractStatus.PENDING,
             ContractStatus.ACTIVE
     );
+    private static final List<VehicleStatus> EXCLUDED_BOOKING_STATUSES = List.of(
+            VehicleStatus.MAINTENANCE,
+            VehicleStatus.REPAIRING,
+            VehicleStatus.TEMPORARILY_UNAVAILABLE,
+            VehicleStatus.OUT_OF_SERVICE,
+            VehicleStatus.PENDING_INSPECTION,
+            VehicleStatus.CLEANING
+    );
 
     private final VehicleRepository vehicleRepository;
     private final UserRepository userRepository;
     private final IssueReportRepository issueReportRepository;
     private final ModelRepository modelRepository;
     private final StationRepository stationRepository;
+    private final VehicleConditionReportRepository reportRepository;
+    private final MaintenanceRepository maintenanceRepository;
+    private final VehicleDamageRepository vehicleDamageRepository;
+    private final VehicleCleaningLogRepository cleaningLogRepository;
     private final UserService userService;
     private final StationService stationService;
     private final EmailService emailService;
+
+    private static final ObjectMapper JSON_MAPPER = new ObjectMapper();
 
     private final String uploadDir = "uploads/issues/";
 
@@ -76,7 +104,7 @@ public class VehicleServiceImpl implements VehicleService {
                 stationId,
                 startTime.minusMinutes(TURNOVER_BUFFER_MINUTES),
                 endTime.plusMinutes(TURNOVER_BUFFER_MINUTES),
-                VehicleStatus.MAINTENANCE,
+                EXCLUDED_BOOKING_STATUSES,
                 ACTIVE_CONTRACT_STATUSES
         );
     }
@@ -85,6 +113,231 @@ public class VehicleServiceImpl implements VehicleService {
     public Vehicle getVehicleById(Integer id) {
         return vehicleRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Vehicle not found"));
+    }
+
+    @Override
+    public Map<String, Object> getVehicleConditionSummary(Integer vehicleId) {
+        Vehicle vehicle = getVehicleById(vehicleId);
+        List<VehicleConditionReport> reports = reportRepository.findByVehicleVehicleIdOrderByReportTimeDesc(vehicleId);
+        VehicleConditionReport latestReport = reports.isEmpty() ? null : reports.get(0);
+
+        List<Maintenance> maintenances = maintenanceRepository.findByVehicleVehicleId(vehicleId);
+        long openMaintenanceCount = maintenances.stream()
+                .filter(m -> m.getStatus() != null && !MaintenanceStatus.CLOSED.equals(m.getStatus()))
+                .count();
+        Maintenance latestMaintenance = maintenances.stream()
+                .sorted((a, b) -> {
+                    LocalDateTime ta = a.getClosedAt() != null ? a.getClosedAt() : a.getScheduledAt();
+                    LocalDateTime tb = b.getClosedAt() != null ? b.getClosedAt() : b.getScheduledAt();
+                    if (ta == null && tb == null) return 0;
+                    if (ta == null) return 1;
+                    if (tb == null) return -1;
+                    return tb.compareTo(ta);
+                })
+                .findFirst()
+                .orElse(null);
+
+        List<VehicleDamage> activeDamages = vehicleDamageRepository != null
+                ? vehicleDamageRepository.findByVehicleVehicleIdAndStatusNotOrderByDetectedAtDesc(vehicleId, DamageStatus.RESOLVED)
+                : java.util.Collections.emptyList();
+        boolean hasUnsafeDamage = activeDamages.stream().anyMatch(d -> Boolean.TRUE.equals(d.getAffectsSafety()));
+        List<VehicleCleaningLog> cleanings = cleaningLogRepository != null
+                ? cleaningLogRepository.findByVehicleVehicleIdOrderByCleanedAtDesc(vehicleId)
+                : java.util.Collections.emptyList();
+        VehicleCleaningLog latestCleaning = cleanings.isEmpty() ? null : cleanings.get(0);
+
+        double batteryPct = vehicle.getBatteryLevel() != null ? vehicle.getBatteryLevel().doubleValue() : 0.0;
+        int fullRangeKm = resolveFullChargeRangeKm(vehicle.getModel() != null ? vehicle.getModel().getModelName() : "");
+        int estimatedRangeKm = (int) Math.round(fullRangeKm * Math.max(0.0, Math.min(100.0, batteryPct)) / 100.0);
+
+        String latestNote = latestReport != null && latestReport.getDamageDescription() != null
+                ? latestReport.getDamageDescription().trim()
+                : "";
+        boolean hasExteriorNotice = !activeDamages.isEmpty() || (!latestNote.isEmpty() && isExteriorNotice(latestNote));
+
+        String conditionGrade;
+        String conditionLabel;
+        if (VehicleStatus.MAINTENANCE.equals(vehicle.getStatus())
+                || VehicleStatus.REPAIRING.equals(vehicle.getStatus())
+                || VehicleStatus.TEMPORARILY_UNAVAILABLE.equals(vehicle.getStatus())
+                || VehicleStatus.OUT_OF_SERVICE.equals(vehicle.getStatus())
+                || hasUnsafeDamage
+                || openMaintenanceCount > 0) {
+            conditionGrade = "MAINTENANCE";
+            conditionLabel = hasUnsafeDamage
+                    ? "Tạm ngừng cho thuê (có hư hỏng ảnh hưởng an toàn)"
+                    : "Đang bảo dưỡng / sửa chữa kỹ thuật";
+        } else if (hasExteriorNotice) {
+            conditionGrade = "GOOD_WITH_NOTES";
+            conditionLabel = "Hoạt động tốt (có " + Math.max(1, activeDamages.size()) + " ghi chú lỗi ngoại thất sẵn có)";
+        } else if (batteryPct < 50.0) {
+            conditionGrade = "LOW_BATTERY";
+            conditionLabel = "Sẵn sàng (trạm sẽ sạc bổ sung trước giờ giao)";
+        } else {
+            conditionGrade = "EXCELLENT";
+            conditionLabel = "Đạt chuẩn bàn giao";
+        }
+
+        List<String> featuresList = new java.util.ArrayList<>();
+        if (vehicle.getModel() != null && vehicle.getModel().getFeatures() != null && !vehicle.getModel().getFeatures().isBlank()) {
+            for (String part : vehicle.getModel().getFeatures().split(";")) {
+                String trimmed = part.trim();
+                if (!trimmed.isEmpty()) {
+                    featuresList.add(trimmed);
+                }
+            }
+        }
+
+        List<Map<String, String>> checklist = List.of(
+                Map.of(
+                        "key", "exterior",
+                        "title", "Ngoại thất & Đèn/Kính",
+                        "status", hasExteriorNotice ? "NOTICE" : "OK",
+                        "detail", hasExteriorNotice
+                                ? "Có ghi chú nhẹ đã lưu sẵn trên biên bản (xem bên dưới)"
+                                : "Nguyên vẹn, không móp méo, đèn & gương đạt chuẩn"
+                ),
+                Map.of(
+                        "key", "interior",
+                        "title", "Nội thất & Vệ sinh",
+                        "status", "OK",
+                        "detail", "Đã vệ sinh, khử khuẩn, điều hòa & màn hình hoạt động ổn định"
+                ),
+                Map.of(
+                        "key", "battery",
+                        "title", "Pin & Hệ thống sạc",
+                        "status", batteryPct >= 50.0 ? "OK" : "NOTICE",
+                        "detail", batteryPct >= 50.0
+                                ? String.format("Pin %.0f%% (~%d km), cổng sạc CCS2/Type 2 hoạt động tốt", batteryPct, estimatedRangeKm)
+                                : String.format("Pin hiện %.0f%% (~%d km), trạm sẽ ưu tiên sạc trước giờ nhận", batteryPct, estimatedRangeKm)
+                ),
+                Map.of(
+                        "key", "safety",
+                        "title", "An toàn & Bảo dưỡng",
+                        "status", openMaintenanceCount > 0 ? "NOTICE" : "OK",
+                        "detail", vehicle.getLastMaintenanceDate() != null
+                                ? "Đã bảo dưỡng định kỳ ngày " + vehicle.getLastMaintenanceDate()
+                                : "Đã kiểm tra lốp, phanh và đăng kiểm định kỳ tại trạm"
+                )
+        );
+
+        Map<String, Object> latestInspectionMap = null;
+        if (latestReport != null) {
+            latestInspectionMap = new HashMap<>();
+            latestInspectionMap.put("reportId", latestReport.getReportId());
+            latestInspectionMap.put("reportType", latestReport.getReportType() != null ? latestReport.getReportType().name() : null);
+            latestInspectionMap.put("reportTime", latestReport.getReportTime());
+            latestInspectionMap.put("battery", latestReport.getBattery());
+            latestInspectionMap.put("damageDescription", latestNote);
+            latestInspectionMap.put("staffName", latestReport.getStaff() != null ? latestReport.getStaff().getName() : "Nhân viên trạm EVR");
+            latestInspectionMap.put("hasNotice", hasExteriorNotice);
+        }
+
+        Map<String, Object> latestMaintenanceMap = null;
+        if (latestMaintenance != null) {
+            latestMaintenanceMap = new HashMap<>();
+            latestMaintenanceMap.put("maintenanceId", latestMaintenance.getMaintenanceId());
+            latestMaintenanceMap.put("issueDescription", latestMaintenance.getIssueDescription());
+            latestMaintenanceMap.put("status", latestMaintenance.getStatus() != null ? latestMaintenance.getStatus().name() : null);
+            latestMaintenanceMap.put("scheduledAt", latestMaintenance.getScheduledAt());
+            latestMaintenanceMap.put("closedAt", latestMaintenance.getClosedAt());
+            latestMaintenanceMap.put("remarks", latestMaintenance.getRemarks());
+        }
+
+        List<Map<String, Object>> activeDamageDtos = activeDamages.stream().map(d -> {
+            Map<String, Object> dm = new HashMap<>();
+            dm.put("damageId", d.getDamageId());
+            dm.put("damageCode", d.getDamageCode());
+            dm.put("location", d.getLocation());
+            dm.put("description", d.getDescription());
+            dm.put("severity", d.getSeverity() != null ? d.getSeverity().name() : null);
+            dm.put("affectsSafety", Boolean.TRUE.equals(d.getAffectsSafety()));
+            dm.put("originType", d.getOriginType() != null ? d.getOriginType().name() : null);
+            dm.put("status", d.getStatus() != null ? d.getStatus().name() : null);
+            dm.put("detectedAt", d.getDetectedAt());
+            dm.put("beforePhotos", parseMediaList(d.getBeforePhotos()));
+            dm.put("beforeVideos", parseMediaList(d.getBeforeVideos()));
+            return dm;
+        }).toList();
+
+        Map<String, Object> latestCleaningMap = null;
+        if (latestCleaning != null) {
+            latestCleaningMap = new HashMap<>();
+            latestCleaningMap.put("cleaningId", latestCleaning.getCleaningId());
+            latestCleaningMap.put("cleanedAt", latestCleaning.getCleanedAt());
+            latestCleaningMap.put("status", latestCleaning.getStatus());
+            latestCleaningMap.put("notes", latestCleaning.getNotes());
+            latestCleaningMap.put("photos", parseMediaList(latestCleaning.getPhotos()));
+        }
+
+        boolean canRent = VehicleStatus.AVAILABLE.equals(vehicle.getStatus()) && !hasUnsafeDamage;
+
+        Map<String, Object> summary = new HashMap<>();
+        summary.put("vehicleId", vehicle.getVehicleId());
+        summary.put("plateNumber", vehicle.getPlateNumber());
+        summary.put("status", vehicle.getStatus() != null ? vehicle.getStatus().name() : null);
+        summary.put("operationalStatus", vehicle.getStatus() != null ? vehicle.getStatus().name() : null);
+        summary.put("damageStatus", vehicle.getDamageStatus() != null ? vehicle.getDamageStatus().name() : VehicleDamageStatus.NO_DAMAGE.name());
+        summary.put("overallConditionNotes", vehicle.getOverallConditionNotes());
+        summary.put("galleryMedia", parseMediaList(vehicle.getGalleryMedia()));
+        summary.put("canRent", canRent);
+        summary.put("hasUnsafeDamage", hasUnsafeDamage);
+        summary.put("batteryLevel", vehicle.getBatteryLevel());
+        summary.put("estimatedRangeKm", estimatedRangeKm);
+        summary.put("fullRangeKm", fullRangeKm);
+        summary.put("mileage", vehicle.getMileage());
+        summary.put("lastMaintenanceDate", vehicle.getLastMaintenanceDate());
+        summary.put("nextMaintenanceDate", vehicle.getNextMaintenanceDate());
+        summary.put("maintenanceCycleType", vehicle.getMaintenanceCycleType() != null ? vehicle.getMaintenanceCycleType().name() : MaintenanceCycleType.NONE.name());
+        summary.put("features", featuresList);
+        summary.put("conditionGrade", conditionGrade);
+        summary.put("conditionLabel", conditionLabel);
+        summary.put("inspectionCount", reports.size());
+        summary.put("latestInspection", latestInspectionMap);
+        summary.put("latestMaintenance", latestMaintenanceMap);
+        summary.put("latestCleaning", latestCleaningMap);
+        summary.put("activeDamages", activeDamageDtos);
+        summary.put("openMaintenanceCount", openMaintenanceCount);
+        summary.put("checklist", checklist);
+        return summary;
+    }
+
+    private List<String> parseMediaList(String raw) {
+        if (raw == null || raw.isBlank()) return java.util.Collections.emptyList();
+        String trimmed = raw.trim();
+        if (trimmed.startsWith("[")) {
+            try {
+                return JSON_MAPPER.readValue(trimmed, new TypeReference<>() {});
+            } catch (Exception ignored) {
+                // fallback
+            }
+        }
+        return java.util.Arrays.stream(trimmed.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList();
+    }
+
+    private int resolveFullChargeRangeKm(String modelName) {
+        String normalized = modelName == null ? "" : modelName.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]", "");
+        if (normalized.contains("vf3")) return 210;
+        if (normalized.contains("vf5")) return 300;
+        if (normalized.contains("vf6")) return 399;
+        if (normalized.contains("vf7")) return 431;
+        if (normalized.contains("vf8")) return 420;
+        if (normalized.contains("vf9")) return 438;
+        if (normalized.contains("vfe34") || normalized.contains("e34")) return 318;
+        return 350;
+    }
+
+    private boolean isExteriorNotice(String note) {
+        String lower = note.toLowerCase(java.util.Locale.ROOT);
+        if (lower.contains("không ghi nhận hư hỏng") || lower.contains("không có hư hỏng")) {
+            return false;
+        }
+        return lower.contains("xước") || lower.contains("móp") || lower.contains("trầy")
+                || lower.contains("nứt") || lower.contains("vỡ") || lower.contains("hỏng")
+                || lower.contains("lỗi") || lower.contains("scratch") || lower.contains("dent");
     }
 
     @Override

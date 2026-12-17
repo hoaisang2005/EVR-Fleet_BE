@@ -3,6 +3,11 @@ package com.group7.evr.enums;
 public enum PaymentType {
     RENTAL_CONTRACT("Rental Contract"),
     CHARGING_BOOKING("Charging Booking"),
+    CHARGING_PREPAYMENT("Charging Prepayment"),
+    CHARGING_DEPOSIT("Charging Deposit"),
+    CHARGING_REFUND("Charging Refund"),
+    CHARGING_DEDUCTION("Charging Deduction"),
+    CHARGING_ADDITIONAL("Charging Additional"),
     DEPOSIT("Deposit");
 
     private final String value;

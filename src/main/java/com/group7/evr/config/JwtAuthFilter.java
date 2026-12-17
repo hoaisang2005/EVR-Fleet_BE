@@ -68,25 +68,6 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             return;
         }
 
-        if ((path.equals("/api/users")
-                || path.equals("/api/users/risk")
-                || path.matches("^/api/users/\\d+/status$")) && !"ADMIN".equals(role)) {
-            writeError(response, HttpServletResponse.SC_FORBIDDEN, "Bạn không có quyền quản trị viên để quản lý người dùng.");
-            return;
-        }
-
-        if (path.matches("^/api/users/\\d+/verify$") && !"STAFF".equals(role) && !"ADMIN".equals(role)) {
-            writeError(response, HttpServletResponse.SC_FORBIDDEN, "Chỉ nhân viên hoặc quản trị viên mới có quyền xác minh tài khoản.");
-            return;
-        }
-
-        if ((path.equals("/api/staff") || path.matches("^/api/staff/\\d+$"))
-                && !HttpMethod.GET.matches(method)
-                && !"ADMIN".equals(role)) {
-            writeError(response, HttpServletResponse.SC_FORBIDDEN, "Chỉ quản trị viên mới có quyền thêm, sửa hoặc xóa nhân viên.");
-            return;
-        }
-
         if (path.startsWith("/api/staff/") && !"STAFF".equals(role) && !"ADMIN".equals(role)) {
             writeError(response, HttpServletResponse.SC_FORBIDDEN, "Chỉ nhân viên trạm hoặc quản trị viên mới có quyền truy cập.");
             return;
@@ -97,17 +78,20 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
     private boolean isPublicEndpoint(String path, String method) {
         if (path.equals("/api/users/login")
+                || path.equals("/api/users/google-login")
+                || path.equals("/api/users/google-config")
                 || path.equals("/api/users/register")
                 || path.equals("/api/users/verify-email")
                 || path.equals("/api/users/verify-otp")
-                || path.equals("/api/users/resend-otp")
-                || (HttpMethod.POST.matches(method) && path.equals("/api/users/resend-verification"))) {
+                || path.equals("/api/users/resend-otp")) {
             return true;
         }
         if (HttpMethod.GET.matches(method)) {
             return path.startsWith("/api/stations")
                     || path.startsWith("/api/vehicles")
                     || path.startsWith("/api/charging-ports")
+                    || path.equals("/api/charging/policy")
+                    || path.startsWith("/api/charging/stations/")
                     || path.startsWith("/api/contracts/vehicle/");
         }
         return false;

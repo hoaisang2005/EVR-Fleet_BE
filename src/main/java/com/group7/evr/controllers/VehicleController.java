@@ -35,6 +35,11 @@ public class VehicleController {
         return ResponseEntity.ok(vehicleService.getVehicleById(id));
     }
 
+    @GetMapping("/vehicles/{id}/condition")
+    public ResponseEntity<Map<String, Object>> getVehicleCondition(@PathVariable Integer id) {
+        return ResponseEntity.ok(vehicleService.getVehicleConditionSummary(id));
+    }
+
     @GetMapping("/vehicles")
     public ResponseEntity<?> findVehicles(
             @RequestParam(required = false) Integer modelId,
