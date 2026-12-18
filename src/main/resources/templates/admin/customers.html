@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="vi">
+<head th:replace="~{fragments/layout :: head('Quản lý Khách hàng & Rủi ro')}"></head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar}"></nav>
+<main class="container py-4">
+    <div class="row g-4">
+        <div class="col-lg-3"><div th:replace="~{fragments/layout :: adminSidebar('customers')}"></div></div>
+        <div class="col-lg-9">
+            <div th:replace="~{fragments/layout :: alerts}"></div>
+            <div class="evr-card p-4">
+                <h4 class="fw-bold mb-3">Khách hàng &amp; Gắn cờ rủi ro</h4>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle">
+                        <thead><tr><th>ID</th><th>Khách hàng</th><th>Trạng thái</th><th>Cờ rủi ro</th><th>Gắn cờ mới</th></tr></thead>
+                        <tbody>
+                        <tr th:each="c : ${customers}">
+                            <td th:text="${c['userId']}">1</td>
+                            <td><strong th:text="${c['name']}">Name</strong><div class="small text-muted" th:text="${c['email']}">email</div></td>
+                            <td><span class="badge bg-secondary" th:text="${c['status']}">ACTIVE</span></td>
+                            <td th:text="${c['riskFlag'] != null ? ('Score ' + c['riskFlag']['riskScore'] + ': ' + c['riskFlag']['reason']) : 'Không'}">Không</td>
+                            <td>
+                                <form th:action="@{'/admin/customers/' + ${c['userId']} + '/flag'}" method="post" class="d-flex gap-1">
+                                    <input type="text" name="reason" placeholder="Lý do" class="form-control form-control-sm" style="width: 130px;" required>
+                                    <input type="number" name="riskScore" min="1" max="10" value="5" class="form-control form-control-sm" style="width: 65px;" required>
+                                    <button type="submit" class="btn btn-sm btn-warning">Flag</button>
+                                </form>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</main>
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

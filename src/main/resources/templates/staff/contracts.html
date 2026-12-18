@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="vi">
+<head th:replace="~{fragments/layout :: head('Quản lý Hợp đồng tại trạm')}"></head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar}"></nav>
+<main class="container py-4">
+    <div class="row g-4">
+        <div class="col-lg-3"><div th:replace="~{fragments/layout :: staffSidebar('contracts')}"></div></div>
+        <div class="col-lg-9">
+            <div th:replace="~{fragments/layout :: alerts}"></div>
+            <div class="evr-card p-4 mb-4">
+                <h4 class="fw-bold mb-3">Danh sách Hợp đồng tại trạm</h4>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle">
+                        <thead><tr><th>Mã HĐ</th><th>Khách hàng</th><th>Xe</th><th>Trạng thái</th><th></th></tr></thead>
+                        <tbody>
+                        <th:block th:if="${staffContracts != null and staffContracts['contracts'] != null}">
+                        <tr th:each="item : ${staffContracts['contracts']}">
+                            <td th:text="'#' + ${item['contract'].contractId}">#1</td>
+                            <td th:text="${item['contract'].user != null ? item['contract'].user.name : '-'}">-</td>
+                            <td th:text="${item['contract'].vehicle != null ? item['contract'].vehicle.plateNumber : '-'}">-</td>
+                            <td><span class="badge bg-secondary" th:text="${item['contract'].status}">PENDING</span></td>
+                            <td><a th:href="@{'/staff/contracts/' + ${item['contract'].contractId}}" class="btn btn-sm btn-primary">Bàn giao / Ký / Trả</a></td>
+                        </tr>
+                        </th:block>
+                        <th:block th:if="${adminFallback != null and adminFallback['contracts'] != null}">
+                        <tr th:each="c : ${adminFallback['contracts']}">
+                            <td th:text="'#' + ${c.contractId}">#1</td>
+                            <td th:text="${c.user != null ? c.user.name : '-'}">-</td>
+                            <td th:text="${c.vehicle != null ? c.vehicle.plateNumber : '-'}">-</td>
+                            <td><span class="badge bg-secondary" th:text="${c.status}">PENDING</span></td>
+                            <td><a th:href="@{'/staff/contracts/' + ${c.contractId}}" class="btn btn-sm btn-primary">Chi tiết</a></td>
+                        </tr>
+                        </th:block>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</main>
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

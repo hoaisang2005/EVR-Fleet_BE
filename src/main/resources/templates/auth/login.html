@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="vi">
+<head th:replace="~{fragments/layout :: head('Đăng nhập')}"></head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar}"></nav>
+<main class="container py-5">
+    <div class="row justify-content-center">
+        <div class="col-md-5">
+            <div class="evr-card p-4">
+                <h3 class="fw-bold mb-1">Đăng nhập EVR Fleet</h3>
+                <p class="text-muted small mb-4">Nhập email và mật khẩu để truy cập hệ thống</p>
+                <div th:replace="~{fragments/layout :: alerts}"></div>
+
+                <form th:action="@{/login}" method="post">
+                    <div class="mb-3">
+                        <label class="form-label">Email</label>
+                        <input type="email" name="email" class="form-control" th:value="${lastEmail}" placeholder="example@evr.com" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Mật khẩu</label>
+                        <input type="password" name="password" class="form-control" placeholder="••••••••" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100 fw-semibold">Đăng nhập</button>
+                </form>
+
+                <div th:if="${googleConfig != null and googleConfig['devMockEnabled'] == true}" class="mt-3 pt-3 border-top">
+                    <p class="text-muted small mb-2">Hoặc đăng nhập nhanh Google (Dev Simulator):</p>
+                    <form th:action="@{/google-login}" method="post" class="row g-2">
+                        <div class="col-12">
+                            <input type="email" name="devEmail" class="form-control form-control-sm" value="lehoaisang8@gmail.com" required>
+                        </div>
+                        <div class="col-12">
+                            <input type="text" name="devName" class="form-control form-control-sm" value="Lê Hoài Sang">
+                        </div>
+                        <div class="col-12">
+                            <button type="submit" class="btn btn-outline-dark btn-sm w-100">Đăng nhập bằng Google (Dev)</button>
+                        </div>
+                    </form>
+                </div>
+
+                <div class="text-center mt-3 small">
+                    Chưa có tài khoản? <a th:href="@{/register}">Đăng ký ngay</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</main>
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

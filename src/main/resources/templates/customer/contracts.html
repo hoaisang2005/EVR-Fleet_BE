@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="vi">
+<head th:replace="~{fragments/layout :: head('Hợp đồng của tôi')}"></head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar}"></nav>
+<main class="container py-4">
+    <div class="row g-4">
+        <div class="col-lg-3"><div th:replace="~{fragments/layout :: customerSidebar('contracts')}"></div></div>
+        <div class="col-lg-9">
+            <div th:replace="~{fragments/layout :: alerts}"></div>
+            <div class="evr-card p-4">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h4 class="fw-bold mb-0">Danh sách Hợp đồng thuê xe</h4>
+                    <a th:href="@{/contracts/create}" class="btn btn-primary btn-sm">+ Tạo hợp đồng</a>
+                </div>
+                <form th:action="@{/contracts}" method="get" class="row g-2 mb-3">
+                    <div class="col-md-4">
+                        <select name="status" class="form-select form-select-sm">
+                            <option value="">-- Tất cả trạng thái --</option>
+                            <option value="PENDING" th:selected="${statusFilter == 'PENDING'}">PENDING</option>
+                            <option value="ACTIVE" th:selected="${statusFilter == 'ACTIVE'}">ACTIVE</option>
+                            <option value="COMPLETED" th:selected="${statusFilter == 'COMPLETED'}">COMPLETED</option>
+                            <option value="CANCELLED" th:selected="${statusFilter == 'CANCELLED'}">CANCELLED</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2"><button type="submit" class="btn btn-sm btn-outline-primary">Lọc</button></div>
+                </form>
+
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle">
+                        <thead><tr><th>Mã</th><th>Xe</th><th>Trạm</th><th>Bắt đầu</th><th>Kết thúc</th><th>Tổng phí</th><th>Trạng thái</th><th></th></tr></thead>
+                        <tbody>
+                        <tr th:each="c : ${contractsPage['contracts']}">
+                            <td th:text="'#' + ${c.contractId}">#1</td>
+                            <td th:text="${c.vehicle != null ? c.vehicle.plateNumber : '-'}">-</td>
+                            <td th:text="${c.station != null ? c.station.name : '-'}">-</td>
+                            <td th:text="${c.startTime != null ? #temporals.format(c.startTime, 'dd/MM/yyyy HH:mm') : '-'}">-</td>
+                            <td th:text="${c.endTime != null ? #temporals.format(c.endTime, 'dd/MM/yyyy HH:mm') : '-'}">-</td>
+                            <td th:text="${c.totalPrice}">0</td>
+                            <td><span class="badge bg-secondary" th:text="${c.status}">PENDING</span></td>
+                            <td><a th:href="@{'/contracts/' + ${c.contractId}}" class="btn btn-sm btn-outline-primary">Xem</a></td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</main>
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

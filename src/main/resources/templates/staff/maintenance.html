@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="vi">
+<head th:replace="~{fragments/layout :: head('Bảo trì xe')}"></head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar}"></nav>
+<main class="container py-4">
+    <div class="row g-4">
+        <div class="col-lg-3"><div th:replace="~{fragments/layout :: staffSidebar('maintenance')}"></div></div>
+        <div class="col-lg-9">
+            <div th:replace="~{fragments/layout :: alerts}"></div>
+            <div class="evr-card p-4 mb-4">
+                <h5 class="fw-bold mb-3">Tạo phiếu Bảo trì xe</h5>
+                <form th:action="@{/staff/maintenance/create}" method="post" class="row g-2">
+                    <div class="col-md-4">
+                        <select name="vehicleId" class="form-select form-select-sm" required>
+                            <option th:each="v : ${vehicles}" th:value="${v['vehicleId']}" th:text="${v['plateNumber'] + ' (' + v['status'] + ')'}"></option>
+                        </select>
+                    </div>
+                    <div class="col-md-6"><input type="text" name="issueDescription" class="form-control form-control-sm" placeholder="Mô tả vấn đề bảo trì..." required></div>
+                    <div class="col-md-2"><button type="submit" class="btn btn-primary btn-sm w-100">Tạo phiếu</button></div>
+                </form>
+            </div>
+
+            <div class="evr-card p-4">
+                <h5 class="fw-bold mb-3">Danh sách Phiếu Bảo trì</h5>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle">
+                        <thead><tr><th>ID</th><th>Xe</th><th>Vấn đề</th><th>Trạng thái</th><th>Cập nhật</th></tr></thead>
+                        <tbody>
+                        <tr th:each="m : ${maintenanceList}">
+                            <td th:text="'#' + ${m.maintenanceId}">#1</td>
+                            <td th:text="${m.vehicle != null ? m.vehicle.plateNumber : '-'}">-</td>
+                            <td th:text="${m.issueDescription}">-</td>
+                            <td><span class="badge bg-secondary" th:text="${m.status}">OPEN</span></td>
+                            <td>
+                                <form th:if="${m.status != null and m.status.name() != 'CLOSED'}" th:action="@{'/staff/maintenance/' + ${m.maintenanceId} + '/update'}" method="post" class="d-flex gap-1">
+                                    <input type="hidden" name="status" value="CLOSED">
+                                    <input type="text" name="remarks" placeholder="Ghi chú đóng" class="form-control form-control-sm" style="width: 120px;">
+                                    <button type="submit" class="btn btn-sm btn-success">Đóng phiếu</button>
+                                </form>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</main>
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

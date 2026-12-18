@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="vi">
+<head th:replace="~{fragments/layout :: head('Chi tiết Phiên sạc')}"></head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar}"></nav>
+<main class="container py-4">
+    <div class="row g-4">
+        <div class="col-lg-3"><div th:replace="~{fragments/layout :: customerSidebar('charging')}"></div></div>
+        <div class="col-lg-9">
+            <div th:replace="~{fragments/layout :: alerts}"></div>
+            <div class="evr-card p-4" th:with="b=${detail['booking']}">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <div>
+                        <h4 class="fw-bold mb-1" th:text="'Đăng ký / Phiên sạc #' + ${b.bookingId}">Phiên sạc</h4>
+                        <span class="badge bg-primary" th:text="${b.bookingStatus}">STATUS</span>
+                        <span class="badge bg-info text-dark ms-1" th:if="${b.sessionStatus != null}" th:text="${b.sessionStatus}">SESSION</span>
+                    </div>
+                    <a th:href="@{/charging}" class="btn btn-sm btn-outline-secondary">Quay lại</a>
+                </div>
+
+                <div class="row g-3 mb-4">
+                    <div class="col-md-6"><div class="p-3 bg-light rounded">Trạm / Trụ: <strong th:text="${(b.station != null ? b.station.name : '-') + ' / ' + (b.port != null ? b.port.portCode : '-')}">-</strong></div></div>
+                    <div class="col-md-6"><div class="p-3 bg-light rounded">Biển số xe: <strong th:text="${b.vehiclePlate}">-</strong></div></div>
+                    <div class="col-md-6"><div class="p-3 bg-light rounded">Khung giờ: <strong th:text="${(b.startTime != null ? #temporals.format(b.startTime, 'dd/MM HH:mm') : '-') + ' ➔ ' + (b.endTime != null ? #temporals.format(b.endTime, 'dd/MM HH:mm') : '-')}">-</strong></div></div>
+                    <div class="col-md-6"><div class="p-3 bg-light rounded">Phí dự kiến / Tổng: <strong class="text-primary" th:text="${(b.totalPrice ?: b.estimatedPrice) + ' đ'}">0 đ</strong></div></div>
+                    <div class="col-md-6" th:if="${b.energyConsumedKwh != null}"><div class="p-3 bg-light rounded">Điện năng: <strong th:text="${b.energyConsumedKwh + ' kWh'}">0</strong></div></div>
+                    <div class="col-md-6" th:if="${b.checkInCode != null}"><div class="p-3 bg-light rounded">Mã Check-in: <strong th:text="${b.checkInCode}">CODE</strong></div></div>
+                </div>
+
+                <div class="d-flex flex-wrap gap-2">
+                    <form th:action="@{'/charging/' + ${b.bookingId} + '/pay'}" method="post">
+                        <input type="hidden" name="paymentMethod" value="E_WALLET">
+                        <button type="submit" class="btn btn-sm btn-success">Thanh toán / Giữ chỗ</button>
+                    </form>
+                    <form th:action="@{'/charging/' + ${b.bookingId} + '/check-in'}" method="post">
+                        <input type="hidden" name="qrCode" th:value="${b.checkInCode}">
+                        <button type="submit" class="btn btn-sm btn-primary">Check-in</button>
+                    </form>
+                    <form th:action="@{'/charging/' + ${b.bookingId} + '/start'}" method="post">
+                        <button type="submit" class="btn btn-sm btn-info text-dark">Bắt đầu sạc</button>
+                    </form>
+                    <form th:action="@{'/charging/' + ${b.bookingId} + '/extend'}" method="post" class="d-flex gap-1">
+                        <input type="number" name="additionalMinutes" value="30" class="form-control form-control-sm" style="width: 80px;">
+                        <button type="submit" class="btn btn-sm btn-outline-primary">Gia hạn (phút)</button>
+                    </form>
+                    <form th:action="@{'/charging/' + ${b.bookingId} + '/end'}" method="post" class="d-flex gap-1">
+                        <input type="number" step="0.1" name="endBatteryPercent" placeholder="% pin cuối" class="form-control form-control-sm" style="width: 110px;">
+                        <input type="number" step="0.1" name="energyConsumedKwh" placeholder="kWh" class="form-control form-control-sm" style="width: 90px;">
+                        <button type="submit" class="btn btn-sm btn-warning">Kết thúc sạc</button>
+                    </form>
+                    <form th:action="@{'/charging/' + ${b.bookingId} + '/cancel'}" method="post">
+                        <button type="submit" class="btn btn-sm btn-outline-danger">Hủy lịch</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</main>
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

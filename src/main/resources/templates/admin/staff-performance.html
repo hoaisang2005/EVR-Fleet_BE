@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="vi">
+<head th:replace="~{fragments/layout :: head('Hiệu suất Nhân viên')}"></head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar}"></nav>
+<main class="container py-4">
+    <div class="row g-4">
+        <div class="col-lg-3"><div th:replace="~{fragments/layout :: adminSidebar('staff')}"></div></div>
+        <div class="col-lg-9">
+            <div class="evr-card p-4">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h4 class="fw-bold mb-0" th:text="'Hiệu suất: ' + ${staff.name}">Hiệu suất</h4>
+                    <a th:href="@{/admin/staff}" class="btn btn-sm btn-outline-secondary">Quay lại</a>
+                </div>
+                <div class="row g-3">
+                    <div class="col-md-4"><div class="p-3 bg-light rounded">Hợp đồng đã xử lý: <strong th:text="${performance['totalContracts'] ?: 0}">0</strong></div></div>
+                    <div class="col-md-4"><div class="p-3 bg-light rounded">Lượt sạc đã xử lý: <strong th:text="${performance['totalBookings'] ?: 0}">0</strong></div></div>
+                    <div class="col-md-4"><div class="p-3 bg-light rounded">Phiếu bảo trì: <strong th:text="${performance['totalMaintenance'] ?: 0}">0</strong></div></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</main>
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

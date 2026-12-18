@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="vi">
+<head th:replace="~{fragments/layout :: head('Đặt lịch Trạm sạc')}"></head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar}"></nav>
+<main class="container py-4">
+    <div class="row g-4">
+        <div class="col-lg-3"><div th:replace="~{fragments/layout :: customerSidebar('charging-create')}"></div></div>
+        <div class="col-lg-9">
+            <div th:replace="~{fragments/layout :: alerts}"></div>
+            <div class="evr-card p-4 mb-4">
+                <h4 class="fw-bold mb-3">Ước tính &amp; Đặt lịch Trạm sạc EVR</h4>
+
+                <form th:action="@{/charging/create}" method="get" class="row g-2 mb-3 pb-3 border-bottom align-items-end">
+                    <div class="col-md-6">
+                        <label class="form-label small">1. Chọn Chi nhánh Trạm sạc</label>
+                        <select name="stationId" class="form-select" onchange="this.form.submit()">
+                            <option th:each="s : ${stations}" th:value="${s.stationId}" th:text="${s.name}"
+                                    th:selected="${selectedStationId != null and selectedStationId == s.stationId}"></option>
+                        </select>
+                    </div>
+                </form>
+
+                <form th:action="@{/charging/estimate}" method="post" class="row g-3 mb-4 pb-3 border-bottom">
+                    <input type="hidden" name="stationId" th:value="${selectedStationId}">
+                    <div class="col-12"><h6 class="fw-bold text-primary mb-0">Ước tính chi phí &amp; thời gian sạc (tùy chọn)</h6></div>
+                    <div class="col-md-4">
+                        <label class="form-label small">Trụ sạc</label>
+                        <select name="portId" class="form-select form-select-sm" required>
+                            <option th:each="p : ${ports}" th:value="${p.portId}"
+                                    th:selected="${estPortId != null and estPortId == p.portId}"
+                                    th:text="${p.portCode + ' (' + p.chargerType + ' - ' + p.maxPowerKw + 'kW)'}"></option>
+                        </select>
+                    </div>
+                    <div class="col-md-2"><label class="form-label small">Pin hiện tại (%)</label><input type="number" name="currentBatteryPercent" class="form-control form-control-sm" th:value="${estCurrentBattery ?: 20}"></div>
+                    <div class="col-md-2"><label class="form-label small">Pin mục tiêu (%)</label><input type="number" name="targetBatteryPercent" class="form-control form-control-sm" th:value="${estTargetBattery ?: 85}"></div>
+                    <div class="col-md-2"><label class="form-label small">Số phút</label><input type="number" name="durationMinutes" class="form-control form-control-sm" th:value="${estDuration ?: 60}"></div>
+                    <div class="col-md-2 d-flex align-items-end"><button type="submit" class="btn btn-outline-primary btn-sm w-100">Ước tính</button></div>
+                </form>
+
+                <div th:if="${estimate != null}" class="alert alert-info mb-4">
+                    <strong>Kết quả ước tính:</strong>
+                    Năng lượng dự kiến: <strong th:text="${estimate['estimatedEnergyKwh']}">0</strong> kWh ·
+                    Thời gian: <strong th:text="${estimate['estimatedDurationMinutes']}">0</strong> phút ·
+                    Tổng phí dự kiến: <strong th:text="${estimate['estimatedTotalAmount']}">0</strong> đ
+                </div>
+
+                <form th:action="@{/charging/create}" method="post" class="row g-3">
+                    <input type="hidden" name="stationId" th:value="${selectedStationId}">
+                    <div class="col-md-6">
+                        <label class="form-label">Chọn Trụ sạc</label>
+                        <select name="portId" class="form-select" required>
+                            <option th:each="p : ${ports}" th:value="${p.portId}"
+                                    th:text="${p.portCode + ' (' + p.chargerType + ', ' + p.status + ')'}"></option>
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Hợp đồng xe EVR đang thuê (nếu có)</label>
+                        <select name="contractId" class="form-select">
+                            <option value="">-- Xe điện cá nhân (nhập biển số bên dưới) --</option>
+                            <option th:if="${eligibleData != null and eligibleData['eligibleContracts'] != null}"
+                                    th:each="ec : ${eligibleData['eligibleContracts']}"
+                                    th:value="${ec['contractId']}"
+                                    th:text="${'HĐ #' + ec['contractId'] + ' - ' + ec['plateNumber']}"></option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Biển số xe (nếu xe cá nhân)</label>
+                        <input type="text" name="vehiclePlate" class="form-control" placeholder="43A-999.99">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Bắt đầu</label>
+                        <input type="datetime-local" name="startTime" class="form-control" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Kết thúc</label>
+                        <input type="datetime-local" name="endTime" class="form-control" required>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label">Ghi chú</label>
+                        <input type="text" name="notes" class="form-control" placeholder="Sạc nhanh giữa hành trình">
+                    </div>
+                    <div class="col-12">
+                        <button type="submit" class="btn btn-primary px-4 fw-semibold">Đặt lịch trụ sạc</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</main>
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

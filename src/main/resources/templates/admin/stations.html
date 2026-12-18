@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="vi">
+<head th:replace="~{fragments/layout :: head('Quản lý Trạm')}"></head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar}"></nav>
+<main class="container py-4">
+    <div class="row g-4">
+        <div class="col-lg-3"><div th:replace="~{fragments/layout :: adminSidebar('stations')}"></div></div>
+        <div class="col-lg-9">
+            <div th:replace="~{fragments/layout :: alerts}"></div>
+            <div class="evr-card p-4 mb-4">
+                <h5 class="fw-bold mb-3">Thêm Trạm mới</h5>
+                <form th:action="@{/admin/stations/create}" method="post" class="row g-2">
+                    <div class="col-md-4"><input type="text" name="name" class="form-control form-control-sm" placeholder="Tên trạm" required></div>
+                    <div class="col-md-4"><input type="text" name="address" class="form-control form-control-sm" placeholder="Địa chỉ" required></div>
+                    <div class="col-md-2"><input type="text" name="contactNumber" class="form-control form-control-sm" placeholder="SĐT"></div>
+                    <div class="col-md-2"><button type="submit" class="btn btn-primary btn-sm w-100">Thêm trạm</button></div>
+                </form>
+            </div>
+            <div class="evr-card p-4">
+                <h5 class="fw-bold mb-3">Danh sách Trạm</h5>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle">
+                        <thead><tr><th>ID</th><th>Tên</th><th>Địa chỉ</th><th>Trụ trống</th><th>Thao tác</th></tr></thead>
+                        <tbody>
+                        <tr th:each="s : ${stations}">
+                            <td th:text="${s.stationId}">1</td>
+                            <td th:text="${s.name}">Name</td>
+                            <td th:text="${s.address}">Addr</td>
+                            <td th:text="${s.availableSlots + '/' + s.totalSlots}">0/0</td>
+                            <td>
+                                <form th:action="@{'/admin/stations/' + ${s.stationId} + '/delete'}" method="post">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger">Xóa</button>
+                                </form>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</main>
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

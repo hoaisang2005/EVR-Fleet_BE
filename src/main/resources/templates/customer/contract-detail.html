@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="vi">
+<head th:replace="~{fragments/layout :: head('Chi tiết Hợp đồng')}"></head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar}"></nav>
+<main class="container py-4">
+    <div class="row g-4">
+        <div class="col-lg-3 no-print"><div th:replace="~{fragments/layout :: customerSidebar('contracts')}"></div></div>
+        <div class="col-lg-9">
+            <div th:replace="~{fragments/layout :: alerts}"></div>
+            <div class="evr-card p-4 mb-4">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <div>
+                        <h4 class="fw-bold mb-1" th:text="'Hợp đồng Thuê xe #' + ${contract.contractId}">Hợp đồng</h4>
+                        <span class="badge bg-primary" th:text="${contract.status}">PENDING</span>
+                    </div>
+                    <button type="button" class="btn btn-outline-secondary btn-sm no-print" onclick="window.print()">🖨️ In hợp đồng A4</button>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6"><div class="p-3 bg-light rounded">Khách hàng: <strong th:text="${contract.user != null ? contract.user.name : '-'}">-</strong></div></div>
+                    <div class="col-md-6"><div class="p-3 bg-light rounded">Chi nhánh: <strong th:text="${contract.station != null ? contract.station.name : '-'}">-</strong></div></div>
+                    <div class="col-md-6"><div class="p-3 bg-light rounded">Xe: <strong th:text="${contract.vehicle != null ? contract.vehicle.plateNumber : '-'}">-</strong></div></div>
+                    <div class="col-md-6"><div class="p-3 bg-light rounded">Tổng chi phí: <strong class="text-primary" th:text="${contract.totalPrice + ' đ'}">0 đ</strong></div></div>
+                    <div class="col-md-6"><div class="p-3 bg-light rounded">Nhận xe: <strong th:text="${contract.startTime != null ? #temporals.format(contract.startTime, 'dd/MM/yyyy HH:mm') : '-'}">-</strong></div></div>
+                    <div class="col-md-6"><div class="p-3 bg-light rounded">Trả xe: <strong th:text="${contract.endTime != null ? #temporals.format(contract.endTime, 'dd/MM/yyyy HH:mm') : '-'}">-</strong></div></div>
+                </div>
+
+                <div class="vietqr-box mb-3" th:if="${contract.status != null and contract.status.name() == 'PENDING'}">
+                    <h6 class="fw-bold text-teal mb-1">Thanh toán cọc giữ xe (30%)</h6>
+                    <p class="small mb-1">Số tiền cọc dự kiến: <strong th:text="${contract.totalPrice != null ? contract.totalPrice.multiply(new java.math.BigDecimal('0.30')) : 0} + ' đ'">0 đ</strong></p>
+                    <p class="small text-muted mb-0">Nội dung chuyển khoản: <strong th:text="'EVR HD ' + ${contract.contractId}">EVR HD</strong>. Sau khi đặt cọc, vui lòng đến quầy để Staff kiểm tra xe &amp; ký nhận.</p>
+                </div>
+
+                <div class="row g-3 no-print" th:if="${contract.status != null and contract.status.name() == 'PENDING'}">
+                    <div class="col-md-7">
+                        <form th:action="@{'/contracts/' + ${contract.contractId} + '/modify'}" method="post" class="d-flex gap-2">
+                            <input type="datetime-local" name="endTime" class="form-control form-control-sm" required>
+                            <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap">Gia hạn trả xe</button>
+                        </form>
+                    </div>
+                    <div class="col-md-5 text-end">
+                        <form th:action="@{'/contracts/' + ${contract.contractId} + '/cancel'}" method="post">
+                            <button type="submit" class="btn btn-sm btn-outline-danger">Hủy hợp đồng</button>
+                        </form>
+                    </div>
+                </div>
+
+                <div class="mt-3 no-print" th:if="${contract.status != null and contract.status.name() == 'COMPLETED'}">
+                    <form th:action="@{'/contracts/' + ${contract.contractId} + '/settle'}" method="post" class="d-flex gap-2 align-items-center">
+                        <select name="paymentMethod" class="form-select form-select-sm" style="max-width: 200px;">
+                            <option value="E_WALLET">Ví điện tử</option>
+                            <option value="CARD">Thẻ</option>
+                            <option value="CASH">Tiền mặt</option>
+                        </select>
+                        <button type="submit" class="btn btn-sm btn-success">Quyết toán thanh toán</button>
+                    </form>
+                </div>
+            </div>
+
+            <div class="evr-card p-4">
+                <h5 class="fw-bold mb-3">Lịch sử thanh toán &amp; Biên bản bàn giao</h5>
+                <ul class="list-group list-group-flush mb-3" th:if="${details['payments'] != null}">
+                    <li class="list-group-item px-0 small" th:each="p : ${details['payments']}">
+                        <strong th:text="${p.paymentType}">RENTAL</strong> —
+                        <span th:text="${p.amount + ' đ'}">0</span>
+                        (<span th:text="${p.method}">E_WALLET</span>)
+                        <span class="badge bg-info text-dark ms-1" th:text="${p.status}">SUCCESS</span>
+                    </li>
+                </ul>
+                <ul class="list-group list-group-flush" th:if="${details['conditionReports'] != null}">
+                    <li class="list-group-item px-0 small" th:each="r : ${details['conditionReports']}">
+                        <strong th:text="${r.reportType}">PRE_RENTAL</strong> — Pin: <span th:text="${r.battery + '%'}">-</span>
+                        · Ghi chú: <span th:text="${r.damageDescription ?: 'Không'}">-</span>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</main>
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

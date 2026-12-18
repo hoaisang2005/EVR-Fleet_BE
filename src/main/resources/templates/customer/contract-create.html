@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="vi">
+<head th:replace="~{fragments/layout :: head('Tạo hợp đồng thuê xe')}"></head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar}"></nav>
+<main class="container py-4">
+    <div class="row g-4">
+        <div class="col-lg-3"><div th:replace="~{fragments/layout :: customerSidebar('contract-create')}"></div></div>
+        <div class="col-lg-9">
+            <div class="evr-card p-4">
+                <h4 class="fw-bold mb-3">Tạo Hợp đồng Thuê xe Trực tiếp</h4>
+                <div th:replace="~{fragments/layout :: alerts}"></div>
+
+                <form th:action="@{/contracts/create}" method="get" class="row g-2 mb-4 pb-3 border-bottom align-items-end">
+                    <div class="col-md-6">
+                        <label class="form-label small">1. Chọn Chi nhánh nhận xe</label>
+                        <select name="stationId" class="form-select" onchange="this.form.submit()">
+                            <option th:each="s : ${stations}" th:value="${s.stationId}" th:text="${s.name}"
+                                    th:selected="${selectedStationId != null and selectedStationId == s.stationId}"></option>
+                        </select>
+                    </div>
+                </form>
+
+                <form th:action="@{/contracts/create}" method="post">
+                    <input type="hidden" name="stationId" th:value="${selectedStationId}">
+                    <div class="row g-3">
+                        <div class="col-12">
+                            <label class="form-label">2. Chọn Xe điện khả dụng</label>
+                            <select name="vehicleId" class="form-select" required>
+                                <option th:each="v : ${vehicles}" th:value="${v.vehicleId}"
+                                        th:selected="${selectedVehicleId != null and selectedVehicleId == v.vehicleId}"
+                                        th:text="${(v.model != null ? v.model.brand + ' ' + v.model.modelName : 'EV') + ' - ' + v.plateNumber + ' (Pin ' + v.batteryLevel + '%)'}"></option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Thời gian nhận xe</label>
+                            <input type="datetime-local" name="startTime" class="form-control" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Thời gian trả xe</label>
+                            <input type="datetime-local" name="endTime" class="form-control" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Phương thức đặt cọc (30%)</label>
+                            <select name="depositMethod" class="form-select">
+                                <option value="VIETQR">Chuyển khoản VietQR (30%)</option>
+                                <option value="E_WALLET">Ví điện tử</option>
+                                <option value="CARD">Thẻ ngân hàng</option>
+                                <option value="CASH">Tiền mặt tại quầy</option>
+                            </select>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-primary mt-4 px-4 fw-semibold">Xác nhận tạo hợp đồng</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</main>
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

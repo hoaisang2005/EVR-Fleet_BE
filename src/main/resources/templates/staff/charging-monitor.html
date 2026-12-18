@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="vi">
+<head th:replace="~{fragments/layout :: head('Giám sát Trạm sạc')}"></head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar}"></nav>
+<main class="container py-4">
+    <div class="row g-4">
+        <div class="col-lg-3"><div th:replace="~{fragments/layout :: staffSidebar('charging')}"></div></div>
+        <div class="col-lg-9">
+            <div th:replace="~{fragments/layout :: alerts}"></div>
+            <div class="evr-card p-4 mb-4">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h4 class="fw-bold mb-0">Giám sát &amp; Vận hành Trạm sạc</h4>
+                    <form th:action="@{/staff/charging/expire-holds}" method="post">
+                        <button type="submit" class="btn btn-sm btn-outline-warning">Giải phóng giữ chỗ quá hạn</button>
+                    </form>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle">
+                        <thead><tr><th>Mã</th><th>Trụ</th><th>Biển số</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+                        <tbody>
+                        <tr th:if="${overview['registrations'] != null}" th:each="reg : ${overview['registrations']}">
+                            <td th:text="'#' + ${reg['bookingId']}">#1</td>
+                            <td th:text="${reg['portCode']}">HC-DC01</td>
+                            <td th:text="${reg['vehiclePlate']}">43A</td>
+                            <td><span class="badge bg-info text-dark" th:text="${reg['bookingStatus']}">CONFIRMED</span></td>
+                            <td class="d-flex flex-wrap gap-1">
+                                <form th:action="@{'/staff/charging/' + ${reg['bookingId']} + '/start'}" method="post"><button class="btn btn-xs btn-primary btn-sm">Start</button></form>
+                                <form th:action="@{'/staff/charging/' + ${reg['bookingId']} + '/complete'}" method="post"><button class="btn btn-xs btn-success btn-sm">Complete</button></form>
+                                <form th:action="@{'/staff/charging/' + ${reg['bookingId']} + '/no-show'}" method="post"><button class="btn btn-xs btn-outline-danger btn-sm">No-Show</button></form>
+                                <form th:action="@{'/staff/charging/' + ${reg['bookingId']} + '/close-unclosed'}" method="post"><button class="btn btn-xs btn-outline-secondary btn-sm">Close</button></form>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</main>
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

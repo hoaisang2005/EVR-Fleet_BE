@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="vi">
+<head th:replace="~{fragments/layout :: head('Vòng đời xe & Hư hại')}"></head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar}"></nav>
+<main class="container py-4">
+    <div class="row g-4">
+        <div class="col-lg-3"><div th:replace="~{fragments/layout :: staffSidebar('lifecycle')}"></div></div>
+        <div class="col-lg-9">
+            <div th:replace="~{fragments/layout :: alerts}"></div>
+            <div class="evr-card p-4 mb-4">
+                <h4 class="fw-bold mb-3">Quản lý Vòng đời Đội xe (Vệ sinh &amp; Hư hại)</h4>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle">
+                        <thead><tr><th>Xe</th><th>Trạng thái</th><th>Vệ sinh</th><th>Ghi nhận hư hại</th></tr></thead>
+                        <tbody>
+                        <tr th:each="v : ${vehicles}">
+                            <td><strong th:text="${v['plateNumber']}">43A</strong><div class="small text-muted" th:text="${v['modelName']}">VF</div></td>
+                            <td><span class="badge bg-secondary" th:text="${v['status']}">AVAILABLE</span></td>
+                            <td>
+                                <form th:action="@{'/staff/lifecycle/vehicles/' + ${v['vehicleId']} + '/cleaning'}" method="post" class="d-flex gap-1">
+                                    <input type="hidden" name="statusAfter" value="CLEAN">
+                                    <input type="text" name="notes" placeholder="Ghi chú" class="form-control form-control-sm" style="width: 110px;">
+                                    <button type="submit" class="btn btn-sm btn-outline-success">Đã vệ sinh</button>
+                                </form>
+                            </td>
+                            <td>
+                                <form th:action="@{'/staff/lifecycle/vehicles/' + ${v['vehicleId']} + '/damages'}" method="post" class="d-flex gap-1">
+                                    <input type="text" name="title" placeholder="Tên hư hại" class="form-control form-control-sm" style="width: 130px;" required>
+                                    <select name="severity" class="form-select form-select-sm" style="width: 95px;"><option value="MINOR">Nhẹ</option><option value="MODERATE">Vừa</option><option value="MAJOR">Nặng</option></select>
+                                    <button type="submit" class="btn btn-sm btn-outline-danger">Báo hư hại</button>
+                                </form>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="evr-card p-4">
+                <h5 class="fw-bold mb-3">Danh sách Hư hại đang theo dõi</h5>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle">
+                        <thead><tr><th>ID</th><th>Tiêu đề</th><th>Mức độ</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+                        <tbody>
+                        <tr th:each="d : ${damages}">
+                            <td th:text="'#' + ${d['damageId']}">#1</td>
+                            <td th:text="${d['title']}">Trầy</td>
+                            <td th:text="${d['severity']}">MINOR</td>
+                            <td><span class="badge bg-warning text-dark" th:text="${d['status']}">OPEN</span></td>
+                            <td class="d-flex gap-1">
+                                <form th:action="@{'/staff/lifecycle/damages/' + ${d['damageId']} + '/repair-start'}" method="post"><button class="btn btn-sm btn-outline-primary">Bắt đầu sửa</button></form>
+                                <form th:action="@{'/staff/lifecycle/damages/' + ${d['damageId']} + '/repair-complete'}" method="post"><button class="btn btn-sm btn-success">Hoàn tất</button></form>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</main>
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

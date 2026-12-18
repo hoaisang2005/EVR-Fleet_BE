@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="vi">
+<head th:replace="~{fragments/layout :: head('Tìm xe điện')}"></head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar}"></nav>
+<main class="container py-4">
+    <div class="evr-card p-4 mb-4">
+        <h3 class="fw-bold mb-3">Tìm kiếm Xe điện EVR</h3>
+        <form th:action="@{/vehicles}" method="get" class="row g-3 align-items-end">
+            <div class="col-md-4">
+                <label class="form-label small">Chi nhánh</label>
+                <select name="stationId" class="form-select">
+                    <option value="">-- Tất cả chi nhánh --</option>
+                    <option th:each="s : ${stations}" th:value="${s.stationId}" th:text="${s.name}"
+                            th:selected="${stationId != null and stationId == s.stationId}"></option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small">Mẫu xe</label>
+                <select name="modelId" class="form-select">
+                    <option value="">-- Tất cả mẫu xe --</option>
+                    <option th:each="m : ${models}" th:value="${m.modelId}" th:text="${m.brand + ' ' + m.modelName}"
+                            th:selected="${modelId != null and modelId == m.modelId}"></option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small">Pin tối thiểu (%)</label>
+                <input type="number" name="minBattery" class="form-control" min="0" max="100" th:value="${minBattery}">
+            </div>
+            <div class="col-md-2">
+                <button type="submit" class="btn btn-primary w-100">Lọc xe</button>
+            </div>
+        </form>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-md-4" th:each="v : ${vehicles}">
+            <div class="evr-card h-100 overflow-hidden">
+                <img th:if="${v.model != null and v.model.imageUrl != null}" th:src="${v.model.imageUrl}"
+                     class="w-100" style="height: 170px; object-fit: cover;" alt="EV">
+                <div class="p-3">
+                    <div class="d-flex justify-content-between mb-2">
+                        <h5 class="mb-0" th:text="${v.model != null ? v.model.brand + ' ' + v.model.modelName : 'EVR'}">Model</h5>
+                        <span class="badge" th:classappend="${v.status != null and v.status.name() == 'AVAILABLE' ? 'bg-success' : 'bg-warning text-dark'}"
+                              th:text="${v.status}">AVAILABLE</span>
+                    </div>
+                    <p class="small text-muted mb-1">Biển số: <strong th:text="${v.plateNumber}">-</strong></p>
+                    <p class="small text-muted mb-1">Pin: <strong th:text="${v.batteryLevel != null ? v.batteryLevel + '%' : '-'}">-</strong> · ODO: <span th:text="${v.mileage ?: 0}">0</span> km</p>
+                    <p class="small text-muted mb-3">Trạm: <span th:text="${v.station != null ? v.station.name : '-'}">-</span></p>
+                    <div class="d-flex gap-2">
+                        <a th:href="@{'/vehicles/' + ${v.vehicleId}}" class="btn btn-sm btn-outline-primary">Chi tiết</a>
+                        <a th:href="@{/contracts/create(stationId=${v.station != null ? v.station.stationId : ''}, vehicleId=${v.vehicleId})}"
+                           class="btn btn-sm btn-primary">Thuê xe này</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-12" th:if="${#lists.isEmpty(vehicles)}">
+            <div class="alert alert-info">Không có xe nào khớp điều kiện lọc.</div>
+        </div>
+    </div>
+</main>
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

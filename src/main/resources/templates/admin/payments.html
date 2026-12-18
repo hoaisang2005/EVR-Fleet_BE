@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="vi">
+<head th:replace="~{fragments/layout :: head('Giao dịch Thanh toán')}"></head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar}"></nav>
+<main class="container py-4">
+    <div class="row g-4">
+        <div class="col-lg-3"><div th:replace="~{fragments/layout :: adminSidebar('payments')}"></div></div>
+        <div class="col-lg-9">
+            <div class="evr-card p-4">
+                <h4 class="fw-bold mb-3">Giao dịch Thanh toán Hệ thống</h4>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle">
+                        <thead><tr><th>ID</th><th>Loại</th><th>Phương thức</th><th>Số tiền</th><th>Mã GD</th><th>Trạng thái</th></tr></thead>
+                        <tbody>
+                        <tr th:each="p : ${payments}">
+                            <td th:text="'#' + ${p.paymentId}">#1</td>
+                            <td th:text="${p.paymentType}">RENTAL</td>
+                            <td th:text="${p.method}">E_WALLET</td>
+                            <td th:text="${p.amount + ' đ'}">0</td>
+                            <td th:text="${p.transactionRef}">TXN</td>
+                            <td><span class="badge bg-info text-dark" th:text="${p.status}">SUCCESS</span></td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</main>
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

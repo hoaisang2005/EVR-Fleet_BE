@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="vi">
+<head th:replace="~{fragments/layout :: head('Báo cáo & Dự báo Admin')}"></head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar}"></nav>
+<main class="container py-4">
+    <div class="row g-4">
+        <div class="col-lg-3"><div th:replace="~{fragments/layout :: adminSidebar('reports')}"></div></div>
+        <div class="col-lg-9">
+            <div class="evr-card p-4 mb-4">
+                <h4 class="fw-bold mb-3">Báo cáo Doanh thu, Hiệu suất &amp; Dự báo Nhu cầu</h4>
+                <div class="row g-3">
+                    <div class="col-md-4"><div class="evr-card evr-kpi p-3"><div class="small text-muted">Doanh thu tổng (30 ngày)</div><div class="fs-5 fw-bold text-primary" th:text="${revenueReport['totalRevenue'] ?: 0}">0</div></div></div>
+                    <div class="col-md-4"><div class="evr-card evr-kpi p-3"><div class="small text-muted">Doanh thu trạm sạc</div><div class="fs-5 fw-bold text-success" th:text="${chargingReport['totalRevenue'] ?: 0}">0</div></div></div>
+                    <div class="col-md-4"><div class="evr-card evr-kpi p-3"><div class="small text-muted">Tỷ lệ khai thác xe</div><div class="fs-5 fw-bold" th:text="${(utilizationReport['utilizationRate'] ?: 0) + '%'}">0%</div></div></div>
+                </div>
+            </div>
+
+            <div class="row g-4">
+                <div class="col-md-6">
+                    <div class="evr-card p-4 h-100">
+                        <h5 class="fw-bold mb-3">Phân tích Giờ cao điểm</h5>
+                        <p class="small mb-1">Giờ cao điểm: <strong th:text="${peakReport['peakHour'] ?: '-'}">-</strong></p>
+                        <p class="small mb-0">Ngày cao điểm: <strong th:text="${peakReport['peakDay'] ?: '-'}">-</strong></p>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="evr-card p-4 h-100">
+                        <h5 class="fw-bold mb-3">Dự báo Nhu cầu</h5>
+                        <p class="small mb-2">Nhu cầu dự báo: <strong th:text="${forecastReport['predictedDemand'] ?: 0}">0</strong> lượt</p>
+                        <ul class="list-group list-group-flush" th:if="${forecastReport['demandBySegment'] != null}">
+                            <li class="list-group-item px-0 small" th:each="seg : ${forecastReport['demandBySegment']}">
+                                <strong th:text="${seg['segment']}">Segment</strong>: <span th:text="${seg['count']}">0</span>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</main>
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

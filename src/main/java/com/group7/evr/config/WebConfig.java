@@ -1,9 +1,11 @@
 package com.group7.evr.config;
 
+import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.lang.NonNull;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
@@ -13,30 +15,31 @@ import java.util.Arrays;
 import java.util.Objects;
 
 @Configuration
+@RequiredArgsConstructor
 public class WebConfig implements WebMvcConfigurer {
 
-    private final @NonNull String[] allowedOrigins;
+    private final SessionAuthInterceptor sessionAuthInterceptor;
 
-    public WebConfig(@Value("${app.cors.allowed-origins:http://localhost:5173}") String allowedOriginsProperty) {
-        String[] normalizedOrigins = Arrays.stream(allowedOriginsProperty.split(","))
-                .map(String::trim)
-                .filter(origin -> !origin.isEmpty())
-                .toArray(String[]::new);
-        this.allowedOrigins = normalizedOrigins.length == 0
-                ? new String[]{"http://localhost:5173"}
-                : Objects.requireNonNull(normalizedOrigins);
+    @Value("${app.cors.allowed-origins:http://localhost:8080}")
+    private String allowedOriginsProperty;
+
+    @Override
+    public void addInterceptors(@NonNull InterceptorRegistry registry) {
+        registry.addInterceptor(sessionAuthInterceptor)
+                .addPathPatterns("/**")
+                .excludePathPatterns("/css/**", "/js/**", "/images/**", "/uploads/**", "/favicon.ico");
     }
 
     @Override
     public void addCorsMappings(@NonNull CorsRegistry registry) {
-        registry.addMapping("/api/**")
-                .allowedOrigins(allowedOrigins)
-                .allowedMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
-                .allowedHeaders("*")
-                .allowCredentials(true)
-                .maxAge(3600);
+        String[] origins = Arrays.stream(allowedOriginsProperty.split(","))
+                .map(String::trim)
+                .filter(origin -> !origin.isEmpty())
+                .toArray(String[]::new);
+        String[] safeOrigins = origins.length == 0 ? new String[]{"http://localhost:8080"} : Objects.requireNonNull(origins);
+
         registry.addMapping("/uploads/**")
-                .allowedOrigins(allowedOrigins)
+                .allowedOrigins(safeOrigins)
                 .allowedMethods("GET", "OPTIONS")
                 .maxAge(3600);
     }
@@ -52,5 +55,3 @@ public class WebConfig implements WebMvcConfigurer {
                 .addResourceLocations(location);
     }
 }
-
-

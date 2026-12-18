@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="vi">
+<head th:replace="~{fragments/layout :: head('Điều phối xe liên trạm')}"></head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar}"></nav>
+<main class="container py-4">
+    <div class="row g-4">
+        <div class="col-lg-3"><div th:replace="~{fragments/layout :: adminSidebar('dispatch')}"></div></div>
+        <div class="col-lg-9">
+            <div th:replace="~{fragments/layout :: alerts}"></div>
+            <div class="evr-card p-4">
+                <h4 class="fw-bold mb-3">Điều phối Xe giữa các Trạm</h4>
+                <form th:action="@{/admin/fleet/dispatch}" method="post" class="row g-3">
+                    <div class="col-md-4"><label class="form-label small">Xe cần điều phối</label>
+                        <select name="vehicleId" class="form-select" required>
+                            <option th:each="v : ${vehicles}" th:value="${v.vehicleId}" th:text="${v.plateNumber + ' (' + (v.station != null ? v.station.name : '-') + ')'}"></option>
+                        </select>
+                    </div>
+                    <div class="col-md-4"><label class="form-label small">Từ Trạm</label>
+                        <select name="fromStationId" class="form-select" required>
+                            <option th:each="s : ${stations}" th:value="${s.stationId}" th:text="${s.name}"></option>
+                        </select>
+                    </div>
+                    <div class="col-md-4"><label class="form-label small">Đến Trạm</label>
+                        <select name="toStationId" class="form-select" required>
+                            <option th:each="s : ${stations}" th:value="${s.stationId}" th:text="${s.name}"></option>
+                        </select>
+                    </div>
+                    <div class="col-12"><button type="submit" class="btn btn-primary">Thực hiện điều phối</button></div>
+                </form>
+            </div>
+        </div>
+    </div>
+</main>
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

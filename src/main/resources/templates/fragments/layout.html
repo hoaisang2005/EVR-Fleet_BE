@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="vi">
+<head th:fragment="head(title)">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title th:text="${title} + ' | EVR Fleet'">EVR Fleet</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link th:href="@{/css/evr.css}" rel="stylesheet">
+</head>
+<body>
+
+<nav th:fragment="navbar" class="navbar navbar-expand-lg navbar-dark evr-navbar sticky-top">
+    <div class="container">
+        <a class="navbar-brand fw-bold" th:href="@{/}">⚡ EVR <span class="text-info">Fleet</span></a>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#evrNav">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="collapse navbar-collapse" id="evrNav">
+            <ul class="navbar-nav me-auto mb-2 mb-lg-0">
+                <li class="nav-item"><a class="nav-link" th:href="@{/}">Trang chủ</a></li>
+                <li class="nav-item"><a class="nav-link" th:href="@{/stations}">Trạm &amp; Trụ sạc</a></li>
+                <li class="nav-item"><a class="nav-link" th:href="@{/vehicles}">Tìm xe điện</a></li>
+                <li class="nav-item" th:if="${currentUser != null and currentUser.role != null and currentUser.role.name() == 'CUSTOMER'}">
+                    <a class="nav-link" th:href="@{/dashboard}">Dashboard</a>
+                </li>
+                <li class="nav-item" th:if="${currentUser != null and currentUser.role != null and currentUser.role.name() == 'CUSTOMER'}">
+                    <a class="nav-link" th:href="@{/contracts/create}">Thuê xe</a>
+                </li>
+                <li class="nav-item" th:if="${currentUser != null and currentUser.role != null and currentUser.role.name() == 'CUSTOMER'}">
+                    <a class="nav-link" th:href="@{/charging/create}">Đặt trạm sạc</a>
+                </li>
+                <li class="nav-item" th:if="${currentUser != null and currentUser.role != null and (currentUser.role.name() == 'STAFF' or currentUser.role.name() == 'ADMIN')}">
+                    <a class="nav-link" th:href="@{/staff/dashboard}">Staff Portal</a>
+                </li>
+                <li class="nav-item" th:if="${currentUser != null and currentUser.role != null and currentUser.role.name() == 'ADMIN'}">
+                    <a class="nav-link" th:href="@{/admin/dashboard}">Admin Portal</a>
+                </li>
+            </ul>
+            <div class="d-flex align-items-center gap-2">
+                <div th:if="${currentUser != null}" class="d-flex align-items-center gap-2">
+                    <a th:href="@{/profile}" class="btn btn-sm btn-outline-light">
+                        <span th:text="${currentUser.name}">User</span>
+                        <span class="badge bg-info text-dark ms-1" th:text="${currentUser.role != null ? currentUser.role.name() : ''}">ROLE</span>
+                    </a>
+                    <a th:href="@{/logout}" class="btn btn-sm btn-warning">Đăng xuất</a>
+                </div>
+                <div th:if="${currentUser == null}" class="d-flex gap-2">
+                    <a th:href="@{/login}" class="btn btn-sm btn-outline-light">Đăng nhập</a>
+                    <a th:href="@{/register}" class="btn btn-sm btn-info text-dark fw-semibold">Đăng ký</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</nav>
+
+<div th:fragment="alerts">
+    <div th:if="${successMessage}" class="alert alert-success alert-dismissible fade show" role="alert">
+        <span th:text="${successMessage}">Thành công</span>
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+    <div th:if="${errorMessage}" class="alert alert-danger alert-dismissible fade show" role="alert">
+        <span th:text="${errorMessage}">Có lỗi xảy ra</span>
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+</div>
+
+<div th:fragment="customerSidebar(active)" class="evr-sidebar p-3 rounded-3 mb-3">
+    <h6 class="text-uppercase text-muted small fw-bold mb-3">Khách hàng EVR</h6>
+    <nav class="nav flex-column gap-1">
+        <a class="nav-link" th:classappend="${active == 'dashboard' ? 'active' : ''}" th:href="@{/dashboard}">Tổng quan</a>
+        <a class="nav-link" th:classappend="${active == 'contract-create' ? 'active' : ''}" th:href="@{/contracts/create}">Thuê xe (Tạo hợp đồng)</a>
+        <a class="nav-link" th:classappend="${active == 'contracts' ? 'active' : ''}" th:href="@{/contracts}">Hợp đồng của tôi</a>
+        <a class="nav-link" th:classappend="${active == 'charging-create' ? 'active' : ''}" th:href="@{/charging/create}">Đặt trạm sạc</a>
+        <a class="nav-link" th:classappend="${active == 'charging' ? 'active' : ''}" th:href="@{/charging}">Lịch sử sạc</a>
+        <a class="nav-link" th:classappend="${active == 'analytics' ? 'active' : ''}" th:href="@{/analytics}">Thống kê cá nhân</a>
+        <a class="nav-link" th:classappend="${active == 'feedback' ? 'active' : ''}" th:href="@{/feedback}">Đánh giá &amp; Khiếu nại</a>
+        <a class="nav-link" th:classappend="${active == 'profile' ? 'active' : ''}" th:href="@{/profile}">Hồ sơ cá nhân</a>
+    </nav>
+</div>
+
+<div th:fragment="staffSidebar(active)" class="evr-sidebar p-3 rounded-3 mb-3">
+    <h6 class="text-uppercase text-muted small fw-bold mb-3">Vận hành trạm</h6>
+    <nav class="nav flex-column gap-1">
+        <a class="nav-link" th:classappend="${active == 'dashboard' ? 'active' : ''}" th:href="@{/staff/dashboard}">Dashboard Staff</a>
+        <a class="nav-link" th:classappend="${active == 'contracts' ? 'active' : ''}" th:href="@{/staff/contracts}">Giao / Trả xe &amp; Ký HĐ</a>
+        <a class="nav-link" th:classappend="${active == 'charging' ? 'active' : ''}" th:href="@{/staff/charging}">Giám sát Trạm sạc</a>
+        <a class="nav-link" th:classappend="${active == 'lifecycle' ? 'active' : ''}" th:href="@{/staff/lifecycle}">Vòng đời xe &amp; Hư hại</a>
+        <a class="nav-link" th:classappend="${active == 'maintenance' ? 'active' : ''}" th:href="@{/staff/maintenance}">Bảo trì xe</a>
+    </nav>
+</div>
+
+<div th:fragment="adminSidebar(active)" class="evr-sidebar p-3 rounded-3 mb-3">
+    <h6 class="text-uppercase text-muted small fw-bold mb-3">Quản trị hệ thống</h6>
+    <nav class="nav flex-column gap-1">
+        <a class="nav-link" th:classappend="${active == 'dashboard' ? 'active' : ''}" th:href="@{/admin/dashboard}">Tổng quan Admin</a>
+        <a class="nav-link" th:classappend="${active == 'users' ? 'active' : ''}" th:href="@{/admin/users}">Người dùng &amp; Xác minh</a>
+        <a class="nav-link" th:classappend="${active == 'customers' ? 'active' : ''}" th:href="@{/admin/customers}">Khách hàng &amp; Rủi ro</a>
+        <a class="nav-link" th:classappend="${active == 'stations' ? 'active' : ''}" th:href="@{/admin/stations}">Quản lý Trạm</a>
+        <a class="nav-link" th:classappend="${active == 'vehicles' ? 'active' : ''}" th:href="@{/admin/vehicles}">Quản lý Đội xe</a>
+        <a class="nav-link" th:classappend="${active == 'dispatch' ? 'active' : ''}" th:href="@{/admin/fleet/dispatch}">Điều phối xe liên trạm</a>
+        <a class="nav-link" th:classappend="${active == 'ports' ? 'active' : ''}" th:href="@{/admin/charging-ports}">Quản lý Trụ sạc</a>
+        <a class="nav-link" th:classappend="${active == 'policy' ? 'active' : ''}" th:href="@{/admin/charging-policy}">Chính sách &amp; Vi phạm sạc</a>
+        <a class="nav-link" th:classappend="${active == 'contracts' ? 'active' : ''}" th:href="@{/admin/contracts}">Tất cả Hợp đồng</a>
+        <a class="nav-link" th:classappend="${active == 'staff' ? 'active' : ''}" th:href="@{/admin/staff}">Nhân sự &amp; Lịch trực</a>
+        <a class="nav-link" th:classappend="${active == 'complaints' ? 'active' : ''}" th:href="@{/admin/complaints}">Khiếu nại</a>
+        <a class="nav-link" th:classappend="${active == 'payments' ? 'active' : ''}" th:href="@{/admin/payments}">Giao dịch Thanh toán</a>
+        <a class="nav-link" th:classappend="${active == 'reports' ? 'active' : ''}" th:href="@{/admin/reports}">Báo cáo &amp; Dự báo</a>
+    </nav>
+</div>
+
+<footer th:fragment="footer" class="bg-white border-top py-3 mt-5 text-center text-muted small">
+    <div class="container">
+        EVR Fleet — Hệ thống Quản lý Thuê xe điện, Trạm sạc &amp; Vòng đời xe (Spring MVC + Thymeleaf)
+    </div>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script th:src="@{/js/evr.js}"></script>
+</footer>
+
+</body>
+</html>
