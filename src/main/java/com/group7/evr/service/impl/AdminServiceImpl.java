@@ -5,6 +5,8 @@ import com.group7.evr.enums.BookingStatus;
 import com.group7.evr.enums.ComplaintStatus;
 import com.group7.evr.enums.ContractStatus;
 import com.group7.evr.enums.FeedbackType;
+import com.group7.evr.enums.PaymentStatus;
+import com.group7.evr.enums.PaymentType;
 import com.group7.evr.enums.ReportType;
 import com.group7.evr.enums.UserRole;
 import com.group7.evr.enums.VehicleStatus;
@@ -49,6 +51,8 @@ public class AdminServiceImpl implements AdminService {
     private FeedbackRepository feedbackRepository;
     @Autowired
     private AuditLogRepository auditLogRepository;
+    @Autowired
+    private PaymentRepository paymentRepository;
     @Autowired
     private UserService userService;
 
@@ -97,6 +101,45 @@ public class AdminServiceImpl implements AdminService {
         summary.put("rentalRevenue", contractRevenue);
         summary.put("chargingRevenue", chargingRevenue);
         summary.put("totalRevenue", contractRevenue.add(chargingRevenue));
+
+        List<Payment> payments = paymentRepository.findAll().stream()
+                .filter(p -> {
+                    if (stationId == null) return true;
+                    if (p.getContract() != null && p.getContract().getStation() != null) {
+                        return stationId.equals(p.getContract().getStation().getStationId());
+                    }
+                    if (p.getBooking() != null && p.getBooking().getStation() != null) {
+                        return stationId.equals(p.getBooking().getStation().getStationId());
+                    }
+                    return false;
+                })
+                .toList();
+
+        BigDecimal heldDeposits = payments.stream()
+                .filter(p -> PaymentStatus.HELD.equals(p.getStatus())
+                        && (PaymentType.DEPOSIT.equals(p.getPaymentType())
+                        || PaymentType.CHARGING_DEPOSIT.equals(p.getPaymentType())))
+                .map(Payment::getAmount)
+                .filter(Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        BigDecimal totalRefunded = payments.stream()
+                .filter(p -> (PaymentStatus.REFUNDED.equals(p.getStatus())
+                        || PaymentStatus.PARTIALLY_REFUNDED.equals(p.getStatus()))
+                        && (PaymentType.CHARGING_REFUND.equals(p.getPaymentType())
+                        || PaymentType.DEPOSIT.equals(p.getPaymentType())
+                        || (PaymentType.CHARGING_BOOKING.equals(p.getPaymentType()) && p.getRefundDate() != null)))
+                .map(Payment::getAmount)
+                .filter(Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        long pendingRefundRequests = feedbackRepository.findByTypeAndStatus(FeedbackType.COMPLAINT, ComplaintStatus.PENDING).stream()
+                .filter(f -> f.getComment() != null && f.getComment().startsWith(RefundRequestServiceImpl.TAG_PREFIX))
+                .count();
+
+        summary.put("heldDeposits", heldDeposits);
+        summary.put("totalRefunded", totalRefunded);
+        summary.put("pendingRefundRequests", pendingRefundRequests);
         return summary;
     }
 
