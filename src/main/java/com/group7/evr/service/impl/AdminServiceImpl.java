@@ -30,6 +30,8 @@ public class AdminServiceImpl implements AdminService {
     @Autowired
     private StationRepository stationRepository;
     @Autowired
+    private VehicleDispatchLogRepository vehicleDispatchLogRepository;
+    @Autowired
     private ContractRepository contractRepository;
     @Autowired
     private BookingRepository bookingRepository;
@@ -108,8 +110,16 @@ public class AdminServiceImpl implements AdminService {
             throw new RuntimeException("Vehicle not at source station");
         }
 
+        Station sourceStation = vehicle.getStation();
         vehicle.setStation(targetStation);
         Vehicle updatedVehicle = vehicleRepository.save(vehicle);
+        vehicleDispatchLogRepository.save(VehicleDispatchLog.builder()
+                .vehicle(updatedVehicle)
+                .fromStation(sourceStation)
+                .toStation(targetStation)
+                .reason("Điều phối xe qua trang quản trị Admin")
+                .dispatchedAt(LocalDateTime.now())
+                .build());
         userService.logAudit(null, "Dispatched vehicle " + vehicleId + " from station " + fromStationId + " to " + toStationId);
         return updatedVehicle;
     }
@@ -412,52 +422,17 @@ public class AdminServiceImpl implements AdminService {
                 : bookingRepository.findAll();
 
         Map<String, Long> hourlyDistribution = new HashMap<>();
-        Map<java.time.DayOfWeek, Long> dayDistribution = new HashMap<>();
         contracts.stream()
                 .filter(c -> c.getStartTime() != null)
-                .forEach(c -> {
-                    hourlyDistribution.merge(String.valueOf(c.getStartTime().getHour()), 1L, Long::sum);
-                    dayDistribution.merge(c.getStartTime().getDayOfWeek(), 1L, Long::sum);
-                });
+                .forEach(c -> hourlyDistribution.merge(String.valueOf(c.getStartTime().getHour()), 1L, Long::sum));
         chargingBookings.stream()
                 .filter(b -> b.getStartTime() != null)
-                .forEach(b -> {
-                    hourlyDistribution.merge(String.valueOf(b.getStartTime().getHour()), 1L, Long::sum);
-                    dayDistribution.merge(b.getStartTime().getDayOfWeek(), 1L, Long::sum);
-                });
-
-        String peakHour = findPeakHour(hourlyDistribution);
-        String peakHoursLabel = "N/A".equals(peakHour)
-                ? "Chưa có dữ liệu"
-                : String.format("%02d:00 - %02d:00", Integer.parseInt(peakHour), (Integer.parseInt(peakHour) + 1) % 24);
-        String peakDaysLabel = dayDistribution.entrySet().stream()
-                .max(Map.Entry.comparingByValue())
-                .map(entry -> entry.getKey().getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.forLanguageTag("vi-VN")))
-                .orElse("Chưa có dữ liệu");
-
-        long totalEvents = hourlyDistribution.values().stream().mapToLong(Long::longValue).sum();
-        List<Map<String, Object>> hourlyBreakdown = hourlyDistribution.entrySet().stream()
-                .sorted(Comparator.comparingInt(e -> Integer.parseInt(e.getKey())))
-                .map(entry -> {
-                    int hour = Integer.parseInt(entry.getKey());
-                    long count = entry.getValue();
-                    double pct = totalEvents == 0 ? 0.0 : Math.round((count * 1000.0) / totalEvents) / 10.0;
-                    Map<String, Object> row = new HashMap<>();
-                    row.put("hour", hour);
-                    row.put("timeRange", String.format("%02d:00 - %02d:00", hour, (hour + 1) % 24));
-                    row.put("bookings", count);
-                    row.put("percentage", pct);
-                    return row;
-                })
-                .toList();
+                .forEach(b -> hourlyDistribution.merge(String.valueOf(b.getStartTime().getHour()), 1L, Long::sum));
 
         Map<String, Object> analysis = new HashMap<>();
         analysis.put("stationId", stationId);
         analysis.put("hourlyDistribution", hourlyDistribution);
-        analysis.put("hourlyBreakdown", hourlyBreakdown);
-        analysis.put("peakHour", peakHour);
-        analysis.put("peakHours", peakHoursLabel);
-        analysis.put("peakDays", peakDaysLabel);
+        analysis.put("peakHour", findPeakHour(hourlyDistribution));
         analysis.put("totalContracts", contracts.size());
         analysis.put("totalChargingBookings", chargingBookings.size());
         analysis.put("totalBookings", contracts.size() + chargingBookings.size());

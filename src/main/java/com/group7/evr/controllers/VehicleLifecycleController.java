@@ -191,4 +191,27 @@ public class VehicleLifecycleController {
     public ResponseEntity<Map<String, Object>> searchLifecycle(@RequestParam Map<String, String> filters) {
         return ResponseEntity.ok(lifecycleService.searchLifecycleRecords(filters));
     }
+
+    @GetMapping("/dispatches")
+    public ResponseEntity<List<Map<String, Object>>> getDispatchHistory(
+            @RequestParam(required = false) Integer vehicleId
+    ) {
+        return ResponseEntity.ok(lifecycleService.getDispatchHistory(vehicleId));
+    }
+
+    @PostMapping("/vehicles/{vehicleId}/dispatch")
+    public ResponseEntity<Map<String, Object>> dispatchVehicle(
+            @PathVariable Integer vehicleId,
+            @RequestParam(required = false) Integer staffId,
+            @RequestBody Map<String, Object> payload,
+            HttpServletRequest request
+    ) {
+        Integer toStationId = payload != null && payload.get("toStationId") != null
+                ? Integer.valueOf(payload.get("toStationId").toString())
+                : null;
+        String reason = payload != null && payload.get("reason") != null
+                ? payload.get("reason").toString()
+                : null;
+        return ResponseEntity.ok(lifecycleService.dispatchVehicle(vehicleId, resolveActorId(staffId, request), toStationId, reason));
+    }
 }
