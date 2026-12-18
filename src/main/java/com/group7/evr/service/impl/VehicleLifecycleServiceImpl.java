@@ -178,6 +178,14 @@ public class VehicleLifecycleServiceImpl implements VehicleLifecycleService {
         if (vehicle == null) throw new IllegalArgumentException("Hợp đồng không có thông tin xe");
         assertStationPermission(staff, vehicle);
 
+        if (contract.getStartTime() != null && LocalDateTime.now().isBefore(contract.getStartTime())) {
+            java.time.format.DateTimeFormatter fmt = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+            throw new IllegalStateException(
+                    "Chưa đến thời gian nhận xe theo hợp đồng (bắt đầu lúc "
+                            + contract.getStartTime().format(fmt)
+                            + "). Nhân viên không được bàn giao xe trước giờ hẹn.");
+        }
+
         if (hasUnsafeActiveDamage(vehicle.getVehicleId())) {
             throw new IllegalStateException("Xe đang có lỗi nghiêm trọng ảnh hưởng an toàn — không thể bàn giao cho khách.");
         }

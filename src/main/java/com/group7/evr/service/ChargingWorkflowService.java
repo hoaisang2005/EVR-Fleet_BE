@@ -19,6 +19,12 @@ public interface ChargingWorkflowService {
     Map<String, Object> estimateCharging(Integer userId, Integer contractId, Integer portId,
                                          BigDecimal currentBattery, BigDecimal targetBattery,
                                          Integer requestedDurationMinutes);
+    default Map<String, Object> estimateCharging(Integer userId, Integer contractId, Integer portId,
+                                                 BigDecimal currentBattery, BigDecimal targetBattery,
+                                                 Integer requestedDurationMinutes, Boolean externalVehicle,
+                                                 BigDecimal externalBatteryCapacityKwh) {
+        return estimateCharging(userId, contractId, portId, currentBattery, targetBattery, requestedDurationMinutes);
+    }
     List<Map<String, Object>> getStationPortsWithAvailability(Integer stationId, LocalDateTime startTime, LocalDateTime endTime);
 
     // Registration, 5-min hold, demo payment

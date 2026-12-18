@@ -255,6 +255,12 @@ public class ContractServiceImpl implements ContractService {
         if (ContractStatus.COMPLETED.equals(current) || ContractStatus.CANCELLED.equals(current) || ContractStatus.DENIED.equals(current)) {
             throw new IllegalStateException("Không thể bàn giao xe cho hợp đồng ở trạng thái " + current);
         }
+        if (contract.getStartTime() != null && LocalDateTime.now().isBefore(contract.getStartTime())) {
+            throw new IllegalStateException(
+                    "Chưa đến thời gian nhận xe theo hợp đồng (bắt đầu lúc "
+                            + contract.getStartTime().format(SLOT_FORMATTER)
+                            + "). Nhân viên không được bàn giao xe trước giờ hẹn.");
+        }
 
         contract.setStatus(ContractStatus.ACTIVE);
         contract.setStaff(staff);
