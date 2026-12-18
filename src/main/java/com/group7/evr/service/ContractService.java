@@ -19,6 +19,9 @@ public interface ContractService {
     Contract cancelContract(Integer contractId, User actor);
     Contract denyContract(Integer contractId, User staff, String reason);
     Map<String, Object> settleContract(Integer contractId, User actor, String paymentMethod);
+    default Map<String, Object> settleContract(Integer contractId, User actor, String paymentMethod, boolean applyDeposit) {
+        return settleContract(contractId, actor, paymentMethod);
+    }
     List<Contract> getCheckInQueue(Integer staffId);
     List<Contract> getReturnQueue(Integer staffId);
     Map<String, Object> getStaffContractsWithDetails(Integer staffId);

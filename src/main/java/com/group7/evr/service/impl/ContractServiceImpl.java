@@ -509,6 +509,12 @@ public class ContractServiceImpl implements ContractService {
     @Override
     @Transactional
     public Map<String, Object> settleContract(Integer contractId, User actor, String paymentMethod) {
+        return settleContract(contractId, actor, paymentMethod, false);
+    }
+
+    @Override
+    @Transactional
+    public Map<String, Object> settleContract(Integer contractId, User actor, String paymentMethod, boolean applyDeposit) {
         Contract contract = getContractById(contractId);
         BigDecimal basePrice = contract.getTotalPrice() != null ? contract.getTotalPrice() : BigDecimal.ZERO;
         LocalDateTime returnTime = contract.getActualReturnTime() != null ? contract.getActualReturnTime() : LocalDateTime.now();
@@ -528,12 +534,38 @@ public class ContractServiceImpl implements ContractService {
                 .filter(Objects::nonNull)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        BigDecimal remainingDue = total.subtract(alreadyPaid).max(BigDecimal.ZERO);
+        BigDecimal alreadyDeductedDeposit = existingPayments.stream()
+                .filter(p -> PaymentType.DEPOSIT.equals(p.getPaymentType())
+                        && PaymentStatus.FULLY_DEDUCTED.equals(p.getStatus()))
+                .map(Payment::getAmount)
+                .filter(Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        BigDecimal depositAppliedNow = BigDecimal.ZERO;
+        BigDecimal remainingBeforeDeposit = total.subtract(alreadyPaid).subtract(alreadyDeductedDeposit).max(BigDecimal.ZERO);
+
+        if (applyDeposit && remainingBeforeDeposit.compareTo(BigDecimal.ZERO) > 0) {
+            Payment heldDeposit = existingPayments.stream()
+                    .filter(p -> PaymentType.DEPOSIT.equals(p.getPaymentType())
+                            && PaymentStatus.HELD.equals(p.getStatus())
+                            && p.getAmount() != null
+                            && p.getAmount().compareTo(BigDecimal.ZERO) > 0)
+                    .findFirst()
+                    .orElse(null);
+            if (heldDeposit != null) {
+                depositAppliedNow = heldDeposit.getAmount().min(remainingBeforeDeposit);
+                heldDeposit.setStatus(PaymentStatus.FULLY_DEDUCTED);
+                paymentRepository.save(heldDeposit);
+            }
+        }
+
+        BigDecimal totalDepositApplied = alreadyDeductedDeposit.add(depositAppliedNow);
+        BigDecimal remainingDue = remainingBeforeDeposit.subtract(depositAppliedNow).max(BigDecimal.ZERO);
 
         Payment savedPayment = null;
-        boolean alreadySettled = remainingDue.compareTo(BigDecimal.ZERO) <= 0;
+        boolean alreadySettled = remainingBeforeDeposit.compareTo(BigDecimal.ZERO) <= 0;
 
-        if (!alreadySettled) {
+        if (!alreadySettled && remainingDue.compareTo(BigDecimal.ZERO) > 0) {
             PaymentMethod method = PaymentMethod.E_WALLET;
             if (paymentMethod != null && !paymentMethod.isBlank()) {
                 try {
@@ -552,7 +584,7 @@ public class ContractServiceImpl implements ContractService {
             payment.setPaymentDate(LocalDateTime.now());
             payment.setTransactionRef("TXN-CT-" + contractId + "-" + System.currentTimeMillis() % 10000);
             savedPayment = paymentRepository.save(payment);
-            userService.logAudit(actor, "Settled contract " + contractId + " with amount: " + remainingDue);
+            userService.logAudit(actor, "Settled contract " + contractId + " (depositApplied=" + depositAppliedNow + ", remainingPaid=" + remainingDue + ")");
         } else if (!rentalPayments.isEmpty()) {
             savedPayment = rentalPayments.get(rentalPayments.size() - 1);
         }
@@ -566,6 +598,7 @@ public class ContractServiceImpl implements ContractService {
         settlement.put("extraFees", extraFees);
         settlement.put("total", total);
         settlement.put("alreadyPaid", alreadyPaid);
+        settlement.put("depositApplied", totalDepositApplied);
         settlement.put("remainingDue", remainingDue);
         settlement.put("alreadySettled", alreadySettled);
         settlement.put("payment", savedPayment);
@@ -672,7 +705,8 @@ public class ContractServiceImpl implements ContractService {
         Contract contract = getContractById(contractId);
         List<Payment> payments = paymentRepository.findByContractContractId(contractId);
         BigDecimal paidAmount = payments.stream()
-                .filter(p -> PaymentStatus.SUCCESS.equals(p.getStatus()))
+                .filter(p -> PaymentStatus.SUCCESS.equals(p.getStatus())
+                        || (PaymentType.DEPOSIT.equals(p.getPaymentType()) && PaymentStatus.FULLY_DEDUCTED.equals(p.getStatus())))
                 .map(Payment::getAmount)
                 .filter(Objects::nonNull)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
