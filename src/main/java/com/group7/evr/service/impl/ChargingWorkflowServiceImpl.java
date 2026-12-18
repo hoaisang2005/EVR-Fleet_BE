@@ -246,13 +246,26 @@ public class ChargingWorkflowServiceImpl implements ChargingWorkflowService {
     public Map<String, Object> estimateCharging(Integer userId, Integer contractId, Integer portId,
                                                 BigDecimal currentBattery, BigDecimal targetBattery,
                                                 Integer requestedDurationMinutes) {
+        return estimateCharging(userId, contractId, portId, currentBattery, targetBattery, requestedDurationMinutes, false, null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<String, Object> estimateCharging(Integer userId, Integer contractId, Integer portId,
+                                                BigDecimal currentBattery, BigDecimal targetBattery,
+                                                Integer requestedDurationMinutes, Boolean externalVehicle,
+                                                BigDecimal externalBatteryCapacityKwh) {
         ChargingPolicyConfig policy = getActivePolicy();
-        Contract contract = requireValidActiveContract(userId, contractId);
-        Vehicle vehicle = contract.getVehicle();
         ChargingPort port = chargingPortRepository.findById(portId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy trụ sạc #" + portId));
 
-        return computeEstimation(vehicle, port, currentBattery, targetBattery, requestedDurationMinutes, policy);
+        if (Boolean.TRUE.equals(externalVehicle) && contractId == null) {
+            return computeEstimation(null, port, currentBattery, targetBattery, requestedDurationMinutes, policy, externalBatteryCapacityKwh);
+        }
+
+        Contract contract = requireValidActiveContract(userId, contractId);
+        Vehicle vehicle = contract.getVehicle();
+        return computeEstimation(vehicle, port, currentBattery, targetBattery, requestedDurationMinutes, policy, null);
     }
 
     @Override
@@ -297,7 +310,8 @@ public class ChargingWorkflowServiceImpl implements ChargingWorkflowService {
 
     private Map<String, Object> computeEstimation(Vehicle vehicle, ChargingPort port,
                                                   BigDecimal currentBattery, BigDecimal targetBattery,
-                                                  Integer requestedDurationMinutes, ChargingPolicyConfig policy) {
+                                                  Integer requestedDurationMinutes, ChargingPolicyConfig policy,
+                                                  BigDecimal externalBatteryCapacityKwh) {
         if (currentBattery == null || targetBattery == null) {
             throw new IllegalArgumentException("Vui lòng nhập phần trăm pin hiện tại và phần trăm pin mong muốn");
         }
@@ -316,24 +330,35 @@ public class ChargingWorkflowServiceImpl implements ChargingWorkflowService {
             throw new IllegalArgumentException("Mức pin mục tiêu phải lớn hơn mức pin hiện tại");
         }
 
-        Model model = vehicle.getModel();
-        List<String> supportedConnectors = resolveSupportedConnectors(model);
-        String portConnector = port.getConnectorType() != null ? port.getConnectorType().name() : "";
-        if (!supportedConnectors.contains(portConnector)) {
-            throw new IllegalArgumentException(String.format(
-                    "Xe %s (%s) chỉ hỗ trợ cổng %s, không tương thích với trụ %s (chuẩn %s).",
-                    model != null ? model.getModelName() : vehicle.getPlateNumber(),
-                    vehicle.getPlateNumber(),
-                    String.join(", ", supportedConnectors),
-                    port.getPortCode(),
-                    port.getConnectorType() != null ? port.getConnectorType().getValue() : portConnector
-            ));
+        BigDecimal batteryCapacity;
+        BigDecimal vehicleMaxPower;
+        if (vehicle != null) {
+            Model model = vehicle.getModel();
+            List<String> supportedConnectors = resolveSupportedConnectors(model);
+            String portConnector = port.getConnectorType() != null ? port.getConnectorType().name() : "";
+            if (!supportedConnectors.contains(portConnector)) {
+                throw new IllegalArgumentException(String.format(
+                        "Xe %s (%s) chỉ hỗ trợ cổng %s, không tương thích với trụ %s (chuẩn %s).",
+                        model != null ? model.getModelName() : vehicle.getPlateNumber(),
+                        vehicle.getPlateNumber(),
+                        String.join(", ", supportedConnectors),
+                        port.getPortCode(),
+                        port.getConnectorType() != null ? port.getConnectorType().getValue() : portConnector
+                ));
+            }
+            batteryCapacity = resolveBatteryCapacity(model);
+            vehicleMaxPower = port.getChargerType() == ChargerType.AC_STANDARD
+                    ? resolveMaxAcPower(model)
+                    : resolveMaxDcPower(model);
+        } else {
+            BigDecimal cap = externalBatteryCapacityKwh != null ? externalBatteryCapacityKwh : new BigDecimal("60");
+            if (cap.compareTo(new BigDecimal("15")) < 0) cap = new BigDecimal("15");
+            if (cap.compareTo(new BigDecimal("150")) > 0) cap = new BigDecimal("150");
+            batteryCapacity = cap;
+            vehicleMaxPower = port.getChargerType() == ChargerType.AC_STANDARD
+                    ? new BigDecimal("11")
+                    : (port.getMaxPowerKw() != null ? port.getMaxPowerKw() : new BigDecimal("60"));
         }
-
-        BigDecimal batteryCapacity = resolveBatteryCapacity(model);
-        BigDecimal vehicleMaxPower = port.getChargerType() == ChargerType.AC_STANDARD
-                ? resolveMaxAcPower(model)
-                : resolveMaxDcPower(model);
         if (vehicleMaxPower.compareTo(BigDecimal.ZERO) <= 0) {
             throw new IllegalArgumentException("Xe không hỗ trợ loại sạc " + port.getChargerType().getValue() + " của trụ " + port.getPortCode());
         }
@@ -393,8 +418,9 @@ public class ChargingWorkflowServiceImpl implements ChargingWorkflowService {
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("compatible", true);
-        result.put("vehicleId", vehicle.getVehicleId());
-        result.put("plateNumber", vehicle.getPlateNumber());
+        result.put("externalVehicle", vehicle == null);
+        result.put("vehicleId", vehicle != null ? vehicle.getVehicleId() : null);
+        result.put("plateNumber", vehicle != null ? vehicle.getPlateNumber() : null);
         result.put("batteryCapacityKwh", batteryCapacity);
         result.put("vehicleMaxPowerKw", vehicleMaxPower);
         result.put("portMaxPowerKw", port.getMaxPowerKw());
@@ -457,13 +483,29 @@ public class ChargingWorkflowServiceImpl implements ChargingWorkflowService {
             );
         }
 
-        // 3. Validate active rental contract & auto-extract vehicle
+        // 3. Validate active rental contract OR external personal EV
         Integer contractId = toIntObj(payload.get("contractId"));
         Integer portId = toIntObj(payload.get("portId"));
         if (portId == null) throw new IllegalArgumentException("Vui lòng chọn trụ sạc");
 
-        Contract contract = requireValidActiveContract(userId, contractId);
-        Vehicle vehicle = contract.getVehicle();
+        boolean isExternalVehicle = payload.get("externalVehicle") != null
+                && Boolean.parseBoolean(payload.get("externalVehicle").toString());
+        BigDecimal externalBatteryCapacity = toDecimal(payload.get("externalBatteryCapacityKwh"));
+
+        Contract contract = null;
+        Vehicle vehicle = null;
+        String resolvedPlate;
+        if (isExternalVehicle && contractId == null) {
+            String rawPlate = asString(payload.get("vehiclePlate"));
+            if (rawPlate == null || rawPlate.trim().isEmpty()) {
+                throw new IllegalArgumentException("Vui lòng nhập biển số xe điện cá nhân để đăng ký trạm sạc");
+            }
+            resolvedPlate = rawPlate.trim().toUpperCase();
+        } else {
+            contract = requireValidActiveContract(userId, contractId);
+            vehicle = contract.getVehicle();
+            resolvedPlate = vehicle.getPlateNumber();
+        }
 
         BigDecimal currentBattery = toDecimal(payload.get("currentBatteryPercent"));
         BigDecimal targetBattery = toDecimal(payload.get("targetBatteryPercent"));
@@ -475,7 +517,7 @@ public class ChargingWorkflowServiceImpl implements ChargingWorkflowService {
         if (startTime.isBefore(now.minusMinutes(5))) {
             throw new IllegalArgumentException("Thời gian bắt đầu sạc không được nằm trong quá khứ");
         }
-        if (contract.getEndTime() != null && startTime.isAfter(contract.getEndTime())) {
+        if (contract != null && contract.getEndTime() != null && startTime.isAfter(contract.getEndTime())) {
             throw new IllegalArgumentException("Thời gian sạc vượt quá thời hạn hợp đồng thuê xe #" + contract.getContractId());
         }
 
@@ -488,11 +530,11 @@ public class ChargingWorkflowServiceImpl implements ChargingWorkflowService {
         }
 
         // 5. Run full battery, compatibility & duration validation
-        Map<String, Object> est = computeEstimation(vehicle, port, currentBattery, targetBattery, requestedDuration, policy);
+        Map<String, Object> est = computeEstimation(vehicle, port, currentBattery, targetBattery, requestedDuration, policy, externalBatteryCapacity);
         int finalDuration = (Integer) est.get("selectedDurationMinutes");
         LocalDateTime endTime = startTime.plusMinutes(finalDuration);
 
-        if (contract.getEndTime() != null && endTime.isAfter(contract.getEndTime())) {
+        if (contract != null && contract.getEndTime() != null && endTime.isAfter(contract.getEndTime())) {
             throw new IllegalArgumentException("Khung giờ sạc kết thúc (" + endTime.format(SLOT_FMT)
                     + ") vượt quá thời điểm trả xe của hợp đồng (" + contract.getEndTime().format(SLOT_FMT) + ")");
         }
@@ -517,14 +559,16 @@ public class ChargingWorkflowServiceImpl implements ChargingWorkflowService {
         }
 
         // 7. Prevent same vehicle from having overlapping bookings (even across accounts)
-        List<Booking> vehicleOverlaps = bookingRepository
-                .findOverlappingVehicleBookings(vehicle.getVehicleId(), startTime, endTime, ACTIVE_SLOT_STATUSES)
-                .stream()
-                .filter(b -> b.getBookingStatus() != BookingStatus.PENDING_PAYMENT
-                        || (b.getHoldExpiresAt() != null && b.getHoldExpiresAt().isAfter(now)))
-                .toList();
-        if (!vehicleOverlaps.isEmpty()) {
-            throw new IllegalStateException("Xe " + vehicle.getPlateNumber() + " đã có lịch đăng ký sạc trùng khung giờ này.");
+        if (vehicle != null) {
+            List<Booking> vehicleOverlaps = bookingRepository
+                    .findOverlappingVehicleBookings(vehicle.getVehicleId(), startTime, endTime, ACTIVE_SLOT_STATUSES)
+                    .stream()
+                    .filter(b -> b.getBookingStatus() != BookingStatus.PENDING_PAYMENT
+                            || (b.getHoldExpiresAt() != null && b.getHoldExpiresAt().isAfter(now)))
+                    .toList();
+            if (!vehicleOverlaps.isEmpty()) {
+                throw new IllegalStateException("Xe " + vehicle.getPlateNumber() + " đã có lịch đăng ký sạc trùng khung giờ này.");
+            }
         }
 
         // 8. Build Registration with full Pricing & Policy Snapshot
@@ -540,7 +584,7 @@ public class ChargingWorkflowServiceImpl implements ChargingWorkflowService {
         booking.setPort(port);
         booking.setVehicle(vehicle);
         booking.setContract(contract);
-        booking.setVehiclePlate(vehicle.getPlateNumber());
+        booking.setVehiclePlate(resolvedPlate);
         booking.setStartTime(startTime);
         booking.setEndTime(endTime);
         booking.setHoldExpiresAt(now.plusMinutes(policy.getSlotHoldMinutes()));

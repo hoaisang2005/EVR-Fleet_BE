@@ -65,8 +65,12 @@ public class ChargingWorkflowController {
         BigDecimal currentBattery = toDecimal(body.get("currentBatteryPercent"));
         BigDecimal targetBattery = toDecimal(body.get("targetBatteryPercent"));
         Integer durationMinutes = toIntObj(body.get("durationMinutes"));
+        Boolean externalVehicle = body.get("externalVehicle") != null
+                && Boolean.parseBoolean(body.get("externalVehicle").toString());
+        BigDecimal externalBatteryCapacityKwh = toDecimal(body.get("externalBatteryCapacityKwh"));
         return ResponseEntity.ok(chargingWorkflowService.estimateCharging(
-                effectiveUserId, contractId, portId, currentBattery, targetBattery, durationMinutes));
+                effectiveUserId, contractId, portId, currentBattery, targetBattery, durationMinutes,
+                externalVehicle, externalBatteryCapacityKwh));
     }
 
     @PostMapping("/charging/registrations")

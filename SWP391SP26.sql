@@ -68,21 +68,21 @@ VALUES
   (6, 4, '51T-14141', 75, 3500, 'AVAILABLE', '2025-01-22');
 
 -- Charging Ports across 4 Da Nang Stations
-INSERT INTO ChargingPort (StationID, PortCode, ChargerType, ConnectorType, MaxPowerKw, HourlyRate, PricePerKwh, IdleFeePerMinute, Status, CreatedAt)
+INSERT INTO ChargingPort (StationID, PortCode, ChargerType, ConnectorType, MaxPowerKw, HourlyRate, PricePerKwh, IdleFeePerMinute, DepositAmount, OvertimeGraceMinutes, Status, CreatedAt)
 VALUES
-  (1, N'HC-AC01', 'AC_STANDARD', 'TYPE_2', 11.00, 15000.00, 3858.00, 1500.00, 'AVAILABLE', '2025-01-01 08:00:00'),
-  (1, N'HC-DC01', 'DC_FAST', 'CCS2', 60.00, 30000.00, 3858.00, 2000.00, 'AVAILABLE', '2025-01-01 08:00:00'),
-  (1, N'HC-DC02', 'DC_FAST', 'CCS2', 60.00, 30000.00, 3858.00, 2000.00, 'AVAILABLE', '2025-01-01 08:00:00'),
-  (1, N'HC-UF01', 'DC_ULTRA_FAST', 'CCS2', 150.00, 50000.00, 4200.00, 3000.00, 'AVAILABLE', '2025-01-01 08:00:00'),
-  (2, N'TK-AC01', 'AC_STANDARD', 'TYPE_2', 11.00, 15000.00, 3858.00, 1500.00, 'AVAILABLE', '2025-01-01 08:00:00'),
-  (2, N'TK-DC01', 'DC_FAST', 'CCS2', 60.00, 30000.00, 3858.00, 2000.00, 'AVAILABLE', '2025-01-01 08:00:00'),
-  (2, N'TK-UF01', 'DC_ULTRA_FAST', 'CCS2', 150.00, 50000.00, 4200.00, 3000.00, 'AVAILABLE', '2025-01-01 08:00:00'),
-  (3, N'ST-AC01', 'AC_STANDARD', 'TYPE_2', 11.00, 15000.00, 3858.00, 1500.00, 'AVAILABLE', '2025-01-01 08:00:00'),
-  (3, N'ST-DC01', 'DC_FAST', 'CCS2', 60.00, 30000.00, 3858.00, 2000.00, 'AVAILABLE', '2025-01-01 08:00:00'),
-  (3, N'ST-UF01', 'DC_ULTRA_FAST', 'CCS2', 150.00, 50000.00, 4200.00, 3000.00, 'AVAILABLE', '2025-01-01 08:00:00'),
-  (4, N'LC-AC01', 'AC_STANDARD', 'TYPE_2', 11.00, 15000.00, 3858.00, 1500.00, 'AVAILABLE', '2025-01-01 08:00:00'),
-  (4, N'LC-DC01', 'DC_FAST', 'CCS2', 60.00, 30000.00, 3858.00, 2000.00, 'AVAILABLE', '2025-01-01 08:00:00'),
-  (4, N'LC-UF01', 'DC_ULTRA_FAST', 'CCS2', 150.00, 50000.00, 4200.00, 3000.00, 'AVAILABLE', '2025-01-01 08:00:00');
+  (1, N'HC-AC01', 'AC_STANDARD', 'TYPE_2', 11.00, 15000.00, 3858.00, 1500.00, 50000.00, 10, 'AVAILABLE', '2025-01-01 08:00:00'),
+  (1, N'HC-DC01', 'DC_FAST', 'CCS2', 60.00, 30000.00, 3858.00, 2000.00, 80000.00, 10, 'AVAILABLE', '2025-01-01 08:00:00'),
+  (1, N'HC-DC02', 'DC_FAST', 'CCS2', 60.00, 30000.00, 3858.00, 2000.00, 80000.00, 10, 'AVAILABLE', '2025-01-01 08:00:00'),
+  (1, N'HC-UF01', 'DC_ULTRA_FAST', 'CCS2', 150.00, 50000.00, 4200.00, 3000.00, 100000.00, 10, 'AVAILABLE', '2025-01-01 08:00:00'),
+  (2, N'TK-AC01', 'AC_STANDARD', 'TYPE_2', 11.00, 15000.00, 3858.00, 1500.00, 50000.00, 10, 'AVAILABLE', '2025-01-01 08:00:00'),
+  (2, N'TK-DC01', 'DC_FAST', 'CCS2', 60.00, 30000.00, 3858.00, 2000.00, 80000.00, 10, 'AVAILABLE', '2025-01-01 08:00:00'),
+  (2, N'TK-UF01', 'DC_ULTRA_FAST', 'CCS2', 150.00, 50000.00, 4200.00, 3000.00, 100000.00, 10, 'AVAILABLE', '2025-01-01 08:00:00'),
+  (3, N'ST-AC01', 'AC_STANDARD', 'TYPE_2', 11.00, 15000.00, 3858.00, 1500.00, 50000.00, 10, 'AVAILABLE', '2025-01-01 08:00:00'),
+  (3, N'ST-DC01', 'DC_FAST', 'CCS2', 60.00, 30000.00, 3858.00, 2000.00, 80000.00, 10, 'AVAILABLE', '2025-01-01 08:00:00'),
+  (3, N'ST-UF01', 'DC_ULTRA_FAST', 'CCS2', 150.00, 50000.00, 4200.00, 3000.00, 100000.00, 10, 'AVAILABLE', '2025-01-01 08:00:00'),
+  (4, N'LC-AC01', 'AC_STANDARD', 'TYPE_2', 11.00, 15000.00, 3858.00, 1500.00, 50000.00, 10, 'AVAILABLE', '2025-01-01 08:00:00'),
+  (4, N'LC-DC01', 'DC_FAST', 'CCS2', 60.00, 30000.00, 3858.00, 2000.00, 80000.00, 10, 'AVAILABLE', '2025-01-01 08:00:00'),
+  (4, N'LC-UF01', 'DC_ULTRA_FAST', 'CCS2', 150.00, 50000.00, 4200.00, 3000.00, 100000.00, 10, 'AVAILABLE', '2025-01-01 08:00:00');
 
 -- Direct Vehicle Rental Contracts (no Vehicle Booking table!)
 INSERT INTO Contract (UserID, VehicleID, StationID, StaffID, StartTime, EndTime, TotalPrice, RenterSignature, StaffSignature, SignedAt, CreatedAt, Status)
@@ -200,3 +200,23 @@ VALUES
 
 UPDATE Users
 SET EmailVerified = 1;
+
+-- Sample Vehicle Inter-Station Dispatch History (VehicleDispatchLog)
+INSERT INTO VehicleDispatchLog (VehicleID, FromStationID, ToStationID, DispatchedByID, Reason, DispatchedAt)
+VALUES
+  (1,  3, 1, 1, N'Điều chuyển VF 5 Plus về Hải Châu phục vụ khách đặt lịch dài ngày', '2026-12-05 09:15:00'),
+  (4,  2, 1, 1, N'Cân bằng dòng xe VF 6 giữa Thanh Khê và Hải Châu dịp cuối tuần', '2026-12-08 16:40:00'),
+  (2,  2, 1, 1, N'Cân bằng nhu cầu thuê xe cao điểm cuối tuần tại Chi Nhánh Hải Châu', '2026-12-10 08:30:00'),
+  (6,  4, 1, 2, N'Chuyển VF 7 từ Liên Chiểu về Hải Châu sau khi hoàn tất bảo dưỡng 1.000 km', '2026-12-11 11:20:00'),
+  (8,  1, 2, 1, N'Bổ sung xe VF 8 cho Chi Nhánh Thanh Khê sau bảo dưỡng định kỳ', '2026-12-12 14:15:00'),
+  (10, 1, 2, 1, N'Bổ sung VF 8 cho Chi Nhánh Thanh Khê đáp ứng nhu cầu cao điểm', '2026-12-14 08:00:00'),
+  (11, 4, 3, 2, N'Hỗ trợ Chi Nhánh Sơn Trà phục vụ đoàn khách du lịch', '2026-12-15 10:00:00'),
+  (13, 3, 4, 1, N'Điều phối VF e34 về Chi Nhánh Liên Chiểu hỗ trợ khu vực sinh viên', '2026-12-16 15:30:00');
+
+-- Sample Traffic Fines (TrafficFine)
+INSERT INTO TrafficFine (FineCode, ContractID, VehicleID, CustomerID, StaffID, ViolationTime, ViolationLocation, ViolationType, Authority, FineAmount, DueDate, Notes, Status, CustomerRead, PaidAt, PaymentMethod, CreatedAt)
+VALUES
+  (N'PN-20261218-TC0101', 1,  1,  8,  2, '2025-01-16 14:30:00', N'Ngã tư Nguyễn Văn Linh - Bạch Đằng, Quận Hải Châu, Đà Nẵng', N'Vượt đèn đỏ tại nút giao', N'Phòng CSGT Công an TP. Đà Nẵng', 4000000, '2026-12-30 17:00:00', N'Hình ảnh trích xuất từ camera phạt nguội nút giao Cầu Rồng. Vui lòng hoàn tất nộp phạt trước hạn.', 'PENDING', 0, NULL, NULL, '2026-12-18 09:00:00'),
+  (N'PN-20261218-TC0102', 2,  4,  9,  3, '2025-01-21 15:20:00', N'Đường Võ Nguyên Giáp - Nút giao Phạm Văn Đồng, Sơn Trà, Đà Nẵng', N'Chạy quá tốc độ quy định (68/50 km/h)', N'Phòng CSGT Công an TP. Đà Nẵng', 2500000, '2026-12-28 17:00:00', N'Trích xuất camera bắn tốc độ tuyến ven biển. Đề nghị khách hàng thanh toán trước hạn.', 'PENDING', 0, NULL, NULL, '2026-12-17 10:00:00'),
+  (N'PN-20261215-TC0103', 5,  11, 12, 6, '2025-01-26 11:05:00', N'Cầu Sông Hàn - Đường Lê Duẩn, Quận Hải Châu, Đà Nẵng', N'Đỗ xe sai quy định tại khu vực có biển cấm dừng đỗ', N'Phòng CSGT Công an TP. Đà Nẵng', 900000, '2026-12-22 17:00:00', N'Khách hàng đã chủ động chuyển khoản nộp phạt qua VNPay.', 'PAID', 1, '2026-12-16 14:30:00', 'VNPAY', '2026-12-15 09:00:00'),
+  (N'PN-20261214-TC0104', 10, 13, 11, 7, '2025-01-07 18:45:00', N'Ngã ba Huế - Điện Biên Phủ, Quận Thanh Khê, Đà Nẵng', N'Đi sai làn đường quy định', N'Phòng CSGT Công an TP. Đà Nẵng', 1500000, '2026-12-20 17:00:00', N'Đã thống nhất khấu trừ trực tiếp từ tiền cọc giữ xe.', 'DEDUCTED', 1, '2026-12-15 16:00:00', 'DEPOSIT_DEDUCTION', '2026-12-14 11:00:00');

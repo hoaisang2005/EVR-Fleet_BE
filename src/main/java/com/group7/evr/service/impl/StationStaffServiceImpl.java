@@ -94,6 +94,10 @@ public class StationStaffServiceImpl implements StationStaffService {
             throw new IllegalArgumentException("Xe bàn giao không khớp với xe trong hợp đồng");
         }
 
+        if (parsedReportType == ReportType.PRE_RENTAL) {
+            assertHandoverTimeReached(contract);
+        }
+
         VehicleConditionReport report = new VehicleConditionReport();
         report.setContract(contract);
         report.setVehicle(vehicle);
@@ -128,6 +132,15 @@ public class StationStaffServiceImpl implements StationStaffService {
     }
 
     private static final int MAX_IMAGE_PAYLOAD_LENGTH = 2_000_000;
+
+    private void assertHandoverTimeReached(Contract contract) {
+        if (contract != null && contract.getStartTime() != null && LocalDateTime.now().isBefore(contract.getStartTime())) {
+            java.time.format.DateTimeFormatter fmt = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+            throw new IllegalStateException(
+                    "Chưa đến thời gian nhận xe theo hợp đồng (bắt đầu lúc " + contract.getStartTime().format(fmt)
+                            + "). Nhân viên không được ký kích hoạt hoặc bàn giao xe trước giờ hẹn.");
+        }
+    }
 
     private void validateImageOrSignature(String value, String fieldLabel) {
         if (value == null || value.isBlank()) return;
@@ -189,6 +202,8 @@ public class StationStaffServiceImpl implements StationStaffService {
         if (ContractStatus.COMPLETED.equals(contract.getStatus())) {
             throw new IllegalStateException("Hợp đồng đã hoàn tất, không thể ký lại");
         }
+
+        assertHandoverTimeReached(contract);
 
         contract.setStaff(staff);
         // Preserve customer's original handwritten image signature if already signed earlier

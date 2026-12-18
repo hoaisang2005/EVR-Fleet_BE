@@ -158,12 +158,14 @@ public class ContractController {
     public ResponseEntity<Map<String, Object>> settleContract(
             @PathVariable Integer id,
             @RequestParam Integer userId,
-            @RequestBody(required = false) Map<String, String> body,
+            @RequestBody(required = false) Map<String, Object> body,
             HttpServletRequest request) {
         assertContractAccess(request, contractService.getContractById(id));
         User actor = userService.getUserById(userId);
-        String paymentMethod = body != null ? body.get("paymentMethod") : null;
-        return ResponseEntity.ok(contractService.settleContract(id, actor, paymentMethod));
+        String paymentMethod = body != null && body.get("paymentMethod") != null ? body.get("paymentMethod").toString() : null;
+        boolean applyDeposit = body == null || !body.containsKey("applyDeposit")
+                || Boolean.parseBoolean(String.valueOf(body.get("applyDeposit")));
+        return ResponseEntity.ok(contractService.settleContract(id, actor, paymentMethod, applyDeposit));
     }
 
     @PostMapping("/contracts/{id}/return-inspection")

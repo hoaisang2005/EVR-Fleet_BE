@@ -48,4 +48,8 @@ public interface VehicleLifecycleService {
     Map<String, Object> getContractLifecycleForViewer(Integer contractId);
 
     void syncVehicleDamageStatus(Vehicle vehicle);
+
+    Map<String, Object> dispatchVehicle(Integer vehicleId, Integer actorUserId, Integer toStationId, String reason);
+
+    List<Map<String, Object>> getDispatchHistory(Integer vehicleId);
 }

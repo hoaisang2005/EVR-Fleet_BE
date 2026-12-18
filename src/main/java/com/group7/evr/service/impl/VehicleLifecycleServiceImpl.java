@@ -46,6 +46,8 @@ public class VehicleLifecycleServiceImpl implements VehicleLifecycleService {
     private final VehicleCleaningLogRepository cleaningLogRepository;
     private final MaintenanceRepository maintenanceRepository;
     private final PaymentRepository paymentRepository;
+    private final StationRepository stationRepository;
+    private final VehicleDispatchLogRepository dispatchLogRepository;
     private final ContractService contractService;
     private final UserService userService;
     private final ObjectMapper objectMapper;
@@ -177,6 +179,14 @@ public class VehicleLifecycleServiceImpl implements VehicleLifecycleService {
         Vehicle vehicle = contract.getVehicle();
         if (vehicle == null) throw new IllegalArgumentException("Hợp đồng không có thông tin xe");
         assertStationPermission(staff, vehicle);
+
+        if (contract.getStartTime() != null && LocalDateTime.now().isBefore(contract.getStartTime())) {
+            java.time.format.DateTimeFormatter fmt = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+            throw new IllegalStateException(
+                    "Chưa đến thời gian nhận xe theo hợp đồng (bắt đầu lúc "
+                            + contract.getStartTime().format(fmt)
+                            + "). Nhân viên không được bàn giao xe trước giờ hẹn.");
+        }
 
         if (hasUnsafeActiveDamage(vehicle.getVehicleId())) {
             throw new IllegalStateException("Xe đang có lỗi nghiêm trọng ảnh hưởng an toàn — không thể bàn giao cho khách.");
@@ -879,9 +889,82 @@ public class VehicleLifecycleServiceImpl implements VehicleLifecycleService {
         history.put("damages", damages.stream().map(this::toDamageDto).toList());
         history.put("cleaningLogs", cleanings.stream().map(this::summarizeCleaning).toList());
         history.put("maintenanceRecords", maintenances.stream().map(this::toMaintenanceDto).toList());
+        history.put("dispatchHistory", dispatchLogRepository.findByVehicleVehicleIdOrderByDispatchedAtDesc(vehicleId)
+                .stream().map(this::toDispatchDto).toList());
         history.put("totalRepairCost", totalRepairCost);
         history.put("totalMaintenanceCost", totalMaintenanceCost);
         return history;
+    }
+
+    @Override
+    @Transactional
+    public Map<String, Object> dispatchVehicle(Integer vehicleId, Integer actorUserId, Integer toStationId, String reason) {
+        if (toStationId == null) {
+            throw new IllegalArgumentException("Vui lòng chọn trạm đích để điều phối xe.");
+        }
+        Vehicle vehicle = vehicleRepository.findById(vehicleId)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy xe #" + vehicleId));
+        if (VehicleStatus.RENTED.equals(vehicle.getStatus())) {
+            throw new IllegalStateException("Xe đang được khách thuê (RENTED), không thể điều phối sang trạm khác.");
+        }
+        Station fromStation = vehicle.getStation();
+        if (fromStation == null) {
+            throw new IllegalStateException("Xe hiện chưa thuộc trạm nào.");
+        }
+        if (fromStation.getStationId().equals(toStationId)) {
+            throw new IllegalArgumentException("Trạm đích phải khác trạm hiện tại của xe.");
+        }
+        Station toStation = stationRepository.findById(toStationId)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy trạm đích #" + toStationId));
+        User actor = actorUserId != null ? userRepository.findById(actorUserId).orElse(null) : null;
+
+        vehicle.setStation(toStation);
+        vehicleRepository.save(vehicle);
+
+        VehicleDispatchLog log = VehicleDispatchLog.builder()
+                .vehicle(vehicle)
+                .fromStation(fromStation)
+                .toStation(toStation)
+                .dispatchedBy(actor)
+                .reason(reason != null && !reason.trim().isEmpty() ? reason.trim() : "Điều phối cân bằng đội xe giữa các trạm")
+                .dispatchedAt(LocalDateTime.now())
+                .build();
+        VehicleDispatchLog saved = dispatchLogRepository.save(log);
+
+        userService.logAudit(actor, "Dispatched vehicle " + vehicle.getPlateNumber()
+                + " from " + fromStation.getName() + " to " + toStation.getName());
+        return toDispatchDto(saved);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> getDispatchHistory(Integer vehicleId) {
+        List<VehicleDispatchLog> logs = vehicleId != null
+                ? dispatchLogRepository.findByVehicleVehicleIdOrderByDispatchedAtDesc(vehicleId)
+                : dispatchLogRepository.findAllByOrderByDispatchedAtDesc();
+        return logs.stream().map(this::toDispatchDto).toList();
+    }
+
+    private Map<String, Object> toDispatchDto(VehicleDispatchLog log) {
+        Map<String, Object> dto = new LinkedHashMap<>();
+        dto.put("dispatchId", log.getDispatchId());
+        Vehicle v = log.getVehicle();
+        dto.put("vehicleId", v != null ? v.getVehicleId() : null);
+        dto.put("plateNumber", v != null ? v.getPlateNumber() : null);
+        String modelName = v != null && v.getModel() != null
+                ? ((v.getModel().getBrand() != null ? v.getModel().getBrand() + " " : "")
+                + (v.getModel().getModelName() != null ? v.getModel().getModelName() : "")).trim()
+                : "";
+        dto.put("vehicleName", modelName);
+        dto.put("fromStationId", log.getFromStation() != null ? log.getFromStation().getStationId() : null);
+        dto.put("fromStationName", log.getFromStation() != null ? log.getFromStation().getName() : null);
+        dto.put("toStationId", log.getToStation() != null ? log.getToStation().getStationId() : null);
+        dto.put("toStationName", log.getToStation() != null ? log.getToStation().getName() : null);
+        dto.put("dispatchedById", log.getDispatchedBy() != null ? log.getDispatchedBy().getUserId() : null);
+        dto.put("dispatchedByName", log.getDispatchedBy() != null ? log.getDispatchedBy().getName() : "Quản trị viên");
+        dto.put("reason", log.getReason());
+        dto.put("dispatchedAt", log.getDispatchedAt());
+        return dto;
     }
 
     @Override

@@ -228,7 +228,24 @@ class FullEndToEndAutoTest {
                         .content(contractJson))
                 .andExpect(status().isConflict());
 
-        // 3. Staff e-signs contract directly -> ACTIVE + vehicle RENTED
+        // 3a. Staff cannot sign/activate contract before scheduled startTime -> 409 Conflict
+        mockMvc.perform(post("/api/staff/contracts/sign")
+                        .param("staffId", staffUser.getUserId().toString())
+                        .header("Authorization", "Bearer " + staffToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "contractId", contractId,
+                                "renterSignature", "Customer Signed",
+                                "staffSignature", "Staff Signed"
+                        ))))
+                .andExpect(status().isConflict());
+
+        // Advance contract startTime to now so pickup time is reached
+        Contract cForSign = contractRepository.findById(contractId).orElseThrow();
+        cForSign.setStartTime(LocalDateTime.now().minusMinutes(1));
+        contractRepository.save(cForSign);
+
+        // 3b. Staff e-signs contract directly once startTime is reached -> ACTIVE + vehicle RENTED
         mockMvc.perform(post("/api/staff/contracts/sign")
                         .param("staffId", staffUser.getUserId().toString())
                         .header("Authorization", "Bearer " + staffToken)
@@ -490,7 +507,10 @@ class FullEndToEndAutoTest {
                 .andExpect(jsonPath("$", hasSize(1)))
                 .andExpect(jsonPath("$[0].status").value("HELD"));
 
-        // 3. Check-in then return vehicle -> HELD deposit automatically becomes REFUNDED + rental payment created
+        // 3. Advance startTime to pickup time, then check-in & return vehicle -> HELD deposit automatically becomes REFUNDED
+        savedContract.setStartTime(LocalDateTime.now().minusMinutes(1));
+        contractRepository.save(savedContract);
+
         mockMvc.perform(put("/api/contracts/" + contractId + "/checkin")
                         .param("userId", customerUser.getUserId().toString())
                         .header("Authorization", "Bearer " + staffToken)
